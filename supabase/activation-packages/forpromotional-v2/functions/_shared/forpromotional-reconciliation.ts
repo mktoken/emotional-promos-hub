@@ -10,6 +10,7 @@ export type ReconciledForPromotionalVariant = {
   subcategories: string[];
   apiOccurrences: number;
   item: ApiObject;
+  sourceItems: ApiObject[];
   unitCost: number | null;
   stockQty: number | null;
   commercialMode: string;
@@ -64,6 +65,85 @@ export function buildForPromotionalVariantSku(item: ApiObject): string {
   ].join("|");
 }
 
+const identityFields = ["id_articulo", "id_artd", "modelo", "color", "talla"] as const;
+
+function validIdentityPart(value: unknown): boolean {
+  return value === null || value === undefined
+    || (typeof value === "string" && !value.includes("|"))
+    || (typeof value === "number" && Number.isFinite(value));
+}
+
+function displayIdentityPart(value: unknown): string {
+  return cleanForPromotionalText(value)?.toUpperCase().replace(/\s+/g, " ") ?? "";
+}
+
+function identitySignature(item: ApiObject): string {
+  return JSON.stringify(identityFields.map((field) => displayIdentityPart(item[field])));
+}
+
+// Provider responses are JSON. Sort object keys for stable fingerprints when
+// the same records arrive in a different order or with reordered properties.
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const object = value as ApiObject;
+    return `{${Object.keys(object).sort().map((key) =>
+      `${JSON.stringify(key)}:${canonicalJson(object[key])}`
+    ).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** Private candidate evidence. These are parsed API records, not HTTP bytes. */
+export function buildForPromotionalVariantEvidence(variant: ReconciledForPromotionalVariant) {
+  return {
+    schema_version: 1,
+    source: "forpromotional.api.products",
+    variant_key: variant.variantKey,
+    raw_records: variant.sourceItems,
+  };
+}
+
+/** Check the offer itself against the variant, without trusting a shared base payload. */
+export function validateForPromotionalOfferIdentity(
+  variant: ReconciledForPromotionalVariant,
+  rawProviderSku: unknown,
+  offer: ApiObject,
+): string[] {
+  const fields: string[] = [];
+  if (typeof rawProviderSku !== "string"
+      || cleanForPromotionalText(rawProviderSku)?.toUpperCase() !== variant.providerSku) {
+    fields.push("provider_sku");
+  }
+  if (variant.variantSku !== variant.variantKey || offer["variant_sku"] !== variant.variantSku) {
+    fields.push("variant_sku");
+  }
+  if (variant.sourceItems.length === 0 || variant.sourceItems.length !== variant.apiOccurrences
+      || variant.sourceItems.some((item) =>
+        identityFields.some((field) => !validIdentityPart(item[field]))
+        || !cleanForPromotionalText(item["id_articulo"])
+        || buildForPromotionalVariantSku(item) !== variant.variantKey
+        || identitySignature(item) !== identitySignature(variant.item)
+        || cleanForPromotionalText(item["id_articulo"])?.toUpperCase() !== variant.providerSku
+      )) {
+    fields.push("source_identity");
+  }
+  for (const [offerField, sourceField, normalizedKey] of [
+    ["color_nombre", "color", false],
+    ["modelo", "modelo", false],
+    ["talla", "talla", true],
+  ] as const) {
+    if (!Object.prototype.hasOwnProperty.call(offer, offerField)
+        || !validIdentityPart(offer[offerField])
+        || (normalizedKey
+          ? normalizeForPromotionalKeyPart(offer[offerField]) !== normalizeForPromotionalKeyPart(variant.item[sourceField])
+          : displayIdentityPart(offer[offerField]) !== displayIdentityPart(variant.item[sourceField]))) {
+      fields.push(offerField);
+    }
+  }
+  return fields;
+}
+
 function toNumber(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -98,6 +178,10 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
       continue;
     }
     const item = raw as ApiObject;
+    if (identityFields.some((field) => !validIdentityPart(item[field]))) {
+      invalidRecords += 1;
+      continue;
+    }
     const providerSku = cleanForPromotionalText(item["id_articulo"]);
     if (!providerSku) {
       invalidRecords += 1;
@@ -145,8 +229,10 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
     if (validStocks.length > 1) conflictFields.push("stock_qty");
     if (sources.size > 1) conflictFields.push("cost_source");
     if (modes.size > 1) conflictFields.push("commercial_mode");
+    if (new Set(records.map(identitySignature)).size > 1) conflictFields.push("identity_key_collision");
 
-    const representative = records[0];
+    const representative = records.map((record) => ({ record, canonical: canonicalJson(record) }))
+      .sort((left, right) => left.canonical < right.canonical ? -1 : left.canonical > right.canonical ? 1 : 0)[0].record;
     const representativePrice = resolveForPromotionalApiCost(representative);
     const representativeStock = toNumber(representative["inventario"]);
     variants.push({
@@ -157,6 +243,7 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
       subcategories: sorted(subcategories),
       apiOccurrences: records.length,
       item: representative,
+      sourceItems: records,
       unitCost: representativePrice.manual_review ? null : representativePrice.unit_cost,
       stockQty: representativeStock === null || representativeStock < 0
         ? null
@@ -180,6 +267,8 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
     cost_source: variant.costSource,
     invalid_reason: variant.invalidReason,
     conflict_fields: variant.conflictFields,
+    evidence_version: 1,
+    raw_records: variant.sourceItems.map(canonicalJson).sort(),
   })));
 
   return {

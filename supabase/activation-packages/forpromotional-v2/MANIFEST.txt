@@ -42,6 +42,7 @@ tests/forpromotional-api-cost-contract.test.ts
 tests/forpromotional-parallel-deployment.test.ts
 tests/forpromotional-atomic-activation.test.ts
 tests/forpromotional-reconciliation.test.ts
+tests/forpromotional-variant-evidence.test.ts
 tests/forpromotional-curve-invariants.test.ts
 tests/forpromotional-automatic-cycle.test.ts
 tests/forpromotional-disabled-install.test.ts

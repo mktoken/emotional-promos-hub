@@ -8,9 +8,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { resolveForPromotionalApiCost } from "../_shared/forpromotional-api-cost.ts";
 import {
+  buildForPromotionalVariantEvidence,
   normalizeForPromotionalKeyPart,
   reconcileForPromotionalItems,
   sha256Hex,
+  validateForPromotionalOfferIdentity,
 } from "../_shared/forpromotional-reconciliation.ts";
 
 const corsHeaders = {
@@ -465,6 +467,7 @@ Deno.serve(async (req) => {
           stock_id: stockId,
           product_id: productId,
           control_data: {
+            variant_evidence: buildForPromotionalVariantEvidence(variant),
             precio: p["precio"] ?? null,
             precio_desc: p["precio_desc"] ?? null,
             opc_promo: p["opc_promo"] ?? null,
@@ -501,7 +504,7 @@ Deno.serve(async (req) => {
 
         const { data: rawRows, error: rawError } = await supabase
           .from("provider_raw_products")
-          .select("id")
+          .select("id,provider_sku")
           .eq("proveedor_id", proveedor_id)
           .eq("provider_sku", providerSku)
           .limit(2);
@@ -522,7 +525,7 @@ Deno.serve(async (req) => {
         const tallaNorm = normalizeForPromotionalKeyPart(p["talla"]);
         const { data: offerRows, error: offerError } = await supabase
           .from("producto_proveedor_ofertas")
-          .select("id,activo")
+          .select("id,activo,variant_sku,color_nombre,modelo,talla")
           .eq("provider_raw_product_id", rawRows![0].id)
           .eq("proveedor_id", proveedor_id)
           .eq("variant_sku", variantSku)
@@ -544,6 +547,21 @@ Deno.serve(async (req) => {
         }
 
         offerId = offerRows![0].id as string;
+        const identityMismatch = validateForPromotionalOfferIdentity(
+          variant,
+          rawRows![0].provider_sku,
+          offerRows![0],
+        );
+        if (identityMismatch.length > 0) {
+          publicationState = "ambiguous";
+          await recordException(providerSku, variantSku, "offer_variant_identity_mismatch", {
+            fields: identityMismatch,
+            offer_id: offerId,
+          });
+          await upsertVariant(variantRow());
+          continue;
+        }
+
         const { data: scaleRows, error: scaleError } = await supabase
           .from("producto_precio_escalas")
           .select("id,min_qty,max_qty")

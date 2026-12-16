@@ -231,8 +231,17 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
     if (modes.size > 1) conflictFields.push("commercial_mode");
     if (new Set(records.map(identitySignature)).size > 1) conflictFields.push("identity_key_collision");
 
-    const representative = records.map((record) => ({ record, canonical: canonicalJson(record) }))
-      .sort((left, right) => left.canonical < right.canonical ? -1 : left.canonical > right.canonical ? 1 : 0)[0].record;
+    let representative = records[0];
+    if (records.length > 1) {
+      let smallest = canonicalJson(representative);
+      for (let index = 1; index < records.length; index++) {
+        const current = canonicalJson(records[index]);
+        if (current < smallest) {
+          representative = records[index];
+          smallest = current;
+        }
+      }
+    }
     const representativePrice = resolveForPromotionalApiCost(representative);
     const representativeStock = toNumber(representative["inventario"]);
     variants.push({
@@ -268,7 +277,6 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
     invalid_reason: variant.invalidReason,
     conflict_fields: variant.conflictFields,
     evidence_version: 1,
-    raw_records: variant.sourceItems.map(canonicalJson).sort(),
   })));
 
   return {
@@ -287,6 +295,40 @@ export async function sha256Hex(value: string): Promise<string> {
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/**
+ * Hash each parsed record separately. Keep only fixed-size hashes in the
+ * aggregate and bound concurrent encodings so large catalogs do not require
+ * a second serialized copy of every raw record.
+ */
+export async function fingerprintForPromotionalReconciliation(
+  result: Pick<ForPromotionalReconciliation, "sourceFingerprintInput" | "variants">,
+): Promise<string> {
+  const records = result.variants.map((variant) => ({
+    variant_key: variant.variantKey,
+    hashes: [] as string[],
+  }));
+  let pending: Array<Promise<void>> = [];
+  for (let index = 0; index < result.variants.length; index++) {
+    const row = records[index];
+    for (const item of result.variants[index].sourceItems) {
+      pending.push(sha256Hex(canonicalJson(item)).then((hash) => {
+        row.hashes.push(hash);
+      }));
+      if (pending.length === 32) {
+        await Promise.all(pending);
+        pending = [];
+      }
+    }
+  }
+  if (pending.length > 0) await Promise.all(pending);
+  for (const row of records) row.hashes.sort();
+  return sha256Hex(JSON.stringify({
+    fingerprint_version: 2,
+    summary: result.sourceFingerprintInput,
+    records,
+  }));
 }
 
 /** Pure equivalent of the database absence-set report, used by local tests. */

@@ -9,9 +9,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { resolveForPromotionalApiCost } from "../_shared/forpromotional-api-cost.ts";
 import {
   buildForPromotionalVariantEvidence,
+  fingerprintForPromotionalReconciliation,
   normalizeForPromotionalKeyPart,
   reconcileForPromotionalItems,
-  sha256Hex,
   validateForPromotionalOfferIdentity,
 } from "../_shared/forpromotional-reconciliation.ts";
 
@@ -303,7 +303,7 @@ Deno.serve(async (req) => {
 
     const { list, topLevelKeys } = locateProductList(parsed);
     const reconciled = reconcileForPromotionalItems(list);
-    const sourceFingerprint = await sha256Hex(reconciled.sourceFingerprintInput);
+    const sourceFingerprint = await fingerprintForPromotionalReconciliation(reconciled);
     const itemsReceived = reconciled.sourceRecords;
     const uniqueVariants = reconciled.uniqueVariants;
     const sliceEnd = limit ? offset + limit : uniqueVariants;

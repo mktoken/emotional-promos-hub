@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import {
   buildForPromotionalVariantEvidence,
+  fingerprintForPromotionalReconciliation,
   normalizeForPromotionalKeyPart,
   reconcileForPromotionalItems,
   validateForPromotionalOfferIdentity,
@@ -82,7 +83,7 @@ describe("ForPromotional private variant evidence", () => {
     );
   });
 
-  it("preserves duplicate raw records and fingerprints non-price changes", () => {
+  it("preserves duplicate raw records and fingerprints non-price changes", async () => {
     const original = item("AG 005", "CAFE", "DENIK", 80);
     const second = { ...original, categoria: "OFICINA", descripcion: "Versión A" };
     const first = reconcileForPromotionalItems([original, second]);
@@ -92,8 +93,35 @@ describe("ForPromotional private variant evidence", () => {
     const changed = reconcileForPromotionalItems([original, { ...second, descripcion: "Versión B" }]);
     assert.equal(first.variants[0].apiOccurrences, 2);
     assert.deepEqual(buildForPromotionalVariantEvidence(first.variants[0]).raw_records, [original, second]);
-    assert.equal(first.sourceFingerprintInput, reordered.sourceFingerprintInput);
-    assert.notEqual(first.sourceFingerprintInput, changed.sourceFingerprintInput);
+    const fingerprint = await fingerprintForPromotionalReconciliation(first);
+    assert.equal(fingerprint, await fingerprintForPromotionalReconciliation(reordered));
+    assert.notEqual(fingerprint, await fingerprintForPromotionalReconciliation(changed));
+  });
+
+  it("keeps raw records out of the serialized summary", () => {
+    const description = "X".repeat(8192);
+    const result = reconcileForPromotionalItems([
+      item("AG 005", "CAFE", "DENIK", 80, { descripcion: description }),
+    ]);
+    assert.ok(!result.sourceFingerprintInput.includes(description));
+    assert.ok(result.sourceFingerprintInput.length < 4096);
+    assert.equal(buildForPromotionalVariantEvidence(result.variants[0]).raw_records[0].descripcion, description);
+  });
+
+  it("fingerprints nested records across batch boundaries and preserves multiplicity", async () => {
+    const original = item("AG 008", "AZUL", "NOVARA", 4397);
+    const records = Array.from({ length: 65 }, (_, index) => ({
+      ...original, detalle: { indice: index, medidas: [10, 20] },
+    }));
+    const reordered = [...records].reverse().map((record) => ({
+      ...record, detalle: { medidas: record.detalle.medidas, indice: record.detalle.indice },
+    }));
+    const changed = structuredClone(records);
+    changed[64].detalle.medidas[1] = 21;
+    const fingerprint = await fingerprintForPromotionalReconciliation(reconcileForPromotionalItems(records));
+    assert.equal(fingerprint, await fingerprintForPromotionalReconciliation(reconcileForPromotionalItems(reordered)));
+    assert.notEqual(fingerprint, await fingerprintForPromotionalReconciliation(reconcileForPromotionalItems(changed)));
+    assert.notEqual(fingerprint, await fingerprintForPromotionalReconciliation(reconcileForPromotionalItems(records.slice(1))));
   });
 
   it("blocks contradictory cost and stock even when the variant key is the same", () => {

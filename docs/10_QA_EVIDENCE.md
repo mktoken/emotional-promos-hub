@@ -2309,3 +2309,13 @@ no ejecuta ni repite SQL live.
 The earlier PRECHECK V2 replay conflict was caused by stale pre-R2 function
 fingerprints. PRECHECK V3 recognizes the deployed corrected bodies. No rollback
 or migration replay was performed.
+
+
+## Revisión focal del Preview — catálogo y solicitud — 2026-12-15
+
+- Entorno observado: Preview del editor de Lovable. No se acreditó el SHA servido ni la equivalencia con producción.
+- Home: se visualizó el título «Artículos promocionales que dejan marca.» y las opciones de exploración y solicitud.
+- Solicitud: se abrió «Cuéntanos tu proyecto» y se visualizaron sus campos y el consentimiento requerido. No se envió el formulario ni se verificó persistencia.
+- Catálogo: «Explorar catálogo» abrió la vista que mostró «No pudimos cargar el catálogo.» El reintento presentó el mismo mensaje. Resultado BLOQUEADO para la exploración en este Preview.
+- Inspección estática: `src/components/CatalogView.tsx` coincide entre el ZIP y la referencia GitHub `ff1a87f`. El consumidor usa `catalog_search_model_projection_v1` y `catalog_search_products_v2` según el contexto. Los argumentos observados son compatibles con los tipos declarados en el repositorio. La causa del error de runtime sigue sin determinarse.
+- Límite de evidencia: no se ejecutó SQL ni se modificaron datos. Esta revisión no certifica el recorrido completo, el envío, los precios públicos ni el estado de producción.

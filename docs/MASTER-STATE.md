@@ -6,7 +6,9 @@ El propietario solicitó registrar una estrategia flexible de trabajo. La secuen
 
 Corte documental 2026-12-15. GitHub main y los metadatos de Lovable señalan versiones distintas. El SHA servido sigue sin acreditarse. La conciliación documental es parcial y el lanzamiento público permanece CONDICIONADO. Los cierres históricos de Brand/Web, Ruta B y Pricing conservan sus alcances originales.
 
-Siguiente acción única. Obtener evidencia autorizada del SHA servido y relacionarla con la versión candidata. Si no está disponible, registrar el bloqueo concreto y mantener el estado condicionado. No se autorizaron cambios funcionales ni publicación.
+Preview del editor, 2026-12-15. Se visualizó la Home y se abrió el formulario de proyecto. El catálogo mostró un error en la apertura y en un reintento. El SHA del Preview no se acreditó y no se enviaron datos. La evidencia y sus límites constan en `docs/10_QA_EVIDENCE.md`.
+
+Siguiente acción única. Diagnosticar en modo lectura el error de carga del catálogo en el Preview afectado. Mantener CONDICIONADO el lanzamiento y pendiente la identidad del SHA servido. No se autorizaron cambios funcionales ni publicación.
 
 
 ## PE-OPS-001 — Política de prioridad comparativa (D-037, vigente desde 2026-11-09)

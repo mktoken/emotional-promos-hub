@@ -65,9 +65,11 @@ Los cortes no son una cadena de proyectos obligatorios. Pricing competitivo, bus
 
 ### Siguiente acción única
 
-GO para conciliación documental de solo lectura. GitHub main estaba en `2e1921ec4a0274f1a31ef0036296d4dbd55fb171` y los metadatos de Lovable señalaban `ff1a87fec68e2532616442eb082ab10a2721b671` en el corte del 2026-12-15. La segunda referencia estaba 45 commits por delante. El candidato `a5415966e639d3718ac8b442c72de0cdbeb27d29` pertenece a otra rama. Ninguna referencia acredita el SHA servido.
+El intento de conciliación queda CONDICIONADO. GitHub y los metadatos de Lovable identifican referencias distintas y no acreditan el SHA servido. En el Preview del editor, la Home abrió y el formulario de proyecto fue visible. El catálogo mostró un error al abrirse y tras un reintento. El SHA del Preview no está acreditado. La evidencia de alcance limitado consta en `docs/10_QA_EVIDENCE.md`.
 
-Buscar una evidencia autorizada del artefacto desplegado y relacionarla con esas referencias. Registrar el resultado una vez. Si no se obtiene, mantener CONDICIONADO para lanzamiento y continuar solo con tareas independientes justificadas. No publicar ni modificar runtime en este corte.
+GO para diagnóstico focal de solo lectura del catálogo en ese Preview. Priorizarlo por el bloqueo observado en la exploración de productos. Revisar el error y su relación con el consumidor y las RPC de búsqueda usando evidencia autorizada y sin exponer credenciales. En el código revisado, la búsqueda por modelo recurre a la búsqueda de productos cuando corresponde. La coincidencia estática de argumentos no demuestra que las funciones estén disponibles en el entorno.
+
+Cerrar el diagnóstico al identificar la causa con evidencia del entorno o al documentar exactamente qué evidencia falta. Si se identifica una causa, proponer el cambio mínimo con pruebas y reversión. Cualquier modificación, SQL o despliegue requiere autorización específica. La identificación del SHA servido sigue pendiente para decidir el lanzamiento.
 
 ## Prioridades
 

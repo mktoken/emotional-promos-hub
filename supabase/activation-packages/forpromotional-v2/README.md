@@ -257,3 +257,39 @@ exacto del cron, la idempotencia, el secreto y la certificación son
 precondiciones obligatorias. La ejecución runtime, la concurrencia real y la
 reversión todavía requieren validación controlada en Lovable Cloud; el paquete
 local no las presenta como PASS.
+
+
+## Contrato propuesto de certificación de variantes
+
+El archivo 22 propone una huella de versión 3 para candidatos nuevos. El primer
+lote fija un manifiesto de claves, cantidades y hashes de los registros brutos.
+Cada fila debe coincidir con ese manifiesto y con la versión y huella del
+candidato. Un reintento idéntico no modifica la fila existente. La certificación
+vuelve a comprobar la evidencia, la identidad y los valores preparados.
+
+La huella usa SHA-256 sobre JSON canónico por registro. Cada hash de variante
+incluye la clave y los hashes ordenados de sus registros. La huella del
+candidato agrega los hashes de variante ordenados. Se conserva la multiplicidad
+de registros iguales.
+
+La propuesta requiere las estructuras de 10, 10a y 16. Antes de habilitar los
+escritores actualizados se requiere revisar y validar la propuesta en un entorno
+autorizado. Los candidatos anteriores quedan sin la nueva versión y deben
+recrearse. No se deben mezclar escritores de distintas versiones.
+
+### Reversión propuesta del archivo 22
+
+El archivo 23 revierte los objetos de SQL 22 que coincidan con el registro de
+instalación. Conserva candidatos, manifiesto y filas de evidencia en el archivo
+privado de reversión. El registro y el archivo permanecen para revisión.
+
+La reversión se detiene si hay ciclos habilitados o en ejecución, candidatos
+en uso, una generación vigente de esos candidatos, cambios en las definiciones
+o permisos registrados, o dependencias inesperadas. Requiere detener los
+escritores V3 antes de una ejecución autorizada. Un SQL 22 anterior sin este
+registro no se revierte automáticamente y requiere revisar su instalación.
+
+La prueba SQL de paridad comercial está en
+tests/forpromotional-commercial-parity.sql. Vitest usa sus casos para comprobar
+el resolvedor TypeScript. La prueba PostgreSQL requiere un entorno aislado y
+autorizado después de instalar SQL 22.

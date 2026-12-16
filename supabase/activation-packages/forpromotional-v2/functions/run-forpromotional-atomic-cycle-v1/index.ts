@@ -4,6 +4,7 @@
 // It never writes live costs, stock, flags or releases directly.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { matchesForPromotionalSnapshotBinding } from "../_shared/forpromotional-reconciliation.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -166,6 +167,7 @@ Deno.serve(async (req) => {
     let expectedUniqueVariants: number | null = null;
     let expectedDuplicateRecords: number | null = null;
     let expectedFingerprint: string | null = null;
+    let expectedFingerprintVersion: number | null = null;
     let page = 0;
     let hasMore = true;
     while (hasMore) {
@@ -187,6 +189,7 @@ Deno.serve(async (req) => {
       const uniqueVariants = Number(body.unique_variants ?? 0);
       const duplicateRecords = Number(body.duplicate_records ?? 0);
       const fingerprint = String(body.source_fingerprint ?? "");
+      const fingerprintVersion = Number(body.fingerprint_version);
       const currentOffset = Number(body.offset_applied ?? offset);
       const currentPage = {
         page,
@@ -198,6 +201,7 @@ Deno.serve(async (req) => {
         unique_variants: uniqueVariants,
         duplicate_records: duplicateRecords,
         source_fingerprint: fingerprint,
+        fingerprint_version: fingerprintVersion,
         staged: Number(body.staged ?? 0),
         exceptions: Number(body.exceptions ?? 0),
         has_more: body.has_more === true,
@@ -212,11 +216,17 @@ Deno.serve(async (req) => {
         expectedUniqueVariants = uniqueVariants;
         expectedDuplicateRecords = duplicateRecords;
         expectedFingerprint = fingerprint;
+        expectedFingerprintVersion = fingerprintVersion;
       }
-      if (sourceRecords !== expectedSourceRecords
-          || uniqueVariants !== expectedUniqueVariants
-          || duplicateRecords !== expectedDuplicateRecords
-          || fingerprint !== expectedFingerprint) {
+      if (!matchesForPromotionalSnapshotBinding({
+        candidateId, fingerprintVersion: expectedFingerprintVersion ?? 0,
+        fingerprint: expectedFingerprint ?? "", recordCount: expectedSourceRecords,
+        uniqueCount: expectedUniqueVariants ?? 0, duplicateCount: expectedDuplicateRecords ?? -1,
+      }, {
+        candidateId: typeof body.candidate_id === "string" ? body.candidate_id : "",
+        fingerprintVersion, fingerprint, recordCount: sourceRecords,
+        uniqueCount: uniqueVariants, duplicateCount: duplicateRecords,
+      })) {
         throw new Error("API reconciliation changed during paginated cycle");
       }
       hasMore = body.has_more === true;
@@ -247,6 +257,7 @@ Deno.serve(async (req) => {
       api_unique_variants: expectedUniqueVariants,
       api_duplicate_records: expectedDuplicateRecords,
       api_source_fingerprint: expectedFingerprint,
+      fingerprint_version: expectedFingerprintVersion,
       started_at: startedAt,
       certified: asObject(certification.data),
       activated: asObject(activation.data),

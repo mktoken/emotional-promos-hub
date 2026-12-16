@@ -154,6 +154,139 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+export const FORPROMOTIONAL_FINGERPRINT_VERSION = 3;
+
+export type ForPromotionalSnapshotBinding = {
+  candidateId: string;
+  fingerprintVersion: number;
+  fingerprint: string;
+  recordCount: number;
+  uniqueCount: number;
+  duplicateCount: number;
+};
+
+/** A page or retry must describe the same complete snapshot. */
+export function matchesForPromotionalSnapshotBinding(
+  expected: ForPromotionalSnapshotBinding,
+  observed: ForPromotionalSnapshotBinding,
+): boolean {
+  return Boolean(expected.candidateId)
+    && expected.fingerprintVersion === FORPROMOTIONAL_FINGERPRINT_VERSION
+    && /^[0-9a-f]{64}$/.test(expected.fingerprint)
+    && Number.isSafeInteger(expected.recordCount) && expected.recordCount > 0
+    && Number.isSafeInteger(expected.uniqueCount) && expected.uniqueCount > 0
+    && Number.isSafeInteger(expected.duplicateCount) && expected.duplicateCount >= 0
+    && expected.recordCount === expected.uniqueCount + expected.duplicateCount
+    && expected.candidateId === observed.candidateId
+    && expected.fingerprintVersion === observed.fingerprintVersion
+    && expected.fingerprint === observed.fingerprint
+    && expected.recordCount === observed.recordCount
+    && expected.uniqueCount === observed.uniqueCount
+    && expected.duplicateCount === observed.duplicateCount;
+}
+
+export function forPromotionalStockBucket(qty: number): "disponible" | "bajo" | "agotado" {
+  return qty >= 50 ? "disponible" : qty >= 1 ? "bajo" : "agotado";
+}
+
+// PostgreSQL's C collation orders UTF-8 strings by Unicode code point.
+function compareCodePoints(left: string, right: string): number {
+  const a = Array.from(left, (part) => part.codePointAt(0)!);
+  const b = Array.from(right, (part) => part.codePointAt(0)!);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return a.length - b.length;
+}
+
+/** Canonical JSON shared with the proposed database contract. */
+export function canonicalForPromotionalJson(value: unknown): string {
+  if (value === null || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "string") {
+    if (/[\u0000\uD800-\uDFFF]/u.test(value)) throw new Error("unsupported JSON string");
+    return JSON.stringify(value);
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const text = JSON.stringify(value);
+    const exponent = /^(-?)(\d+)(?:\.(\d+))?e([+-]?\d+)$/.exec(text);
+    if (!exponent) return text;
+    const [, sign, whole, fraction = "", power] = exponent;
+    const digits = whole + fraction;
+    const point = whole.length + Number(power);
+    if (point <= 0) return sign + "0." + "0".repeat(-point) + digits;
+    if (point >= digits.length) return sign + digits + "0".repeat(point - digits.length);
+    return sign + digits.slice(0, point) + "." + digits.slice(point);
+  }
+  if (Array.isArray(value)) return "[" + value.map(canonicalForPromotionalJson).join(",") + "]";
+  if (value !== null && typeof value === "object") {
+    const object = value as ApiObject;
+    return "{" + Object.keys(object).sort(compareCodePoints).map((key) =>
+      canonicalForPromotionalJson(key) + ":" + canonicalForPromotionalJson(object[key])
+    ).join(",") + "}";
+  }
+  throw new Error("unsupported JSON value");
+}
+
+function evidenceNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string" || !/^[+-]?\d+(?:\.\d+)?$/.test(value.trim())) return null;
+  const number = Number(value.trim());
+  return Number.isFinite(number) ? number : null;
+}
+
+/** Validate the evidence using the existing commercial cost resolver. */
+export function validateForPromotionalVariantEvidence(
+  variant: ReconciledForPromotionalVariant,
+  evidence: unknown = buildForPromotionalVariantEvidence(variant),
+): string[] {
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return ["variant_evidence"];
+  const proof = evidence as ApiObject;
+  if (proof.schema_version !== 1 || proof.source !== "forpromotional.api.products"
+      || proof.variant_key !== variant.variantKey || !Array.isArray(proof.raw_records)
+      || proof.raw_records.length === 0 || proof.raw_records.length !== variant.apiOccurrences) {
+    return ["variant_evidence"];
+  }
+  const fields = new Set<string>();
+  for (const raw of proof.raw_records) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      fields.add("variant_evidence");
+      continue;
+    }
+    const item = raw as ApiObject;
+    if (identityFields.some((field) => !validIdentityPart(item[field]))
+        || !cleanForPromotionalText(item.id_articulo)
+        || buildForPromotionalVariantSku(item) !== variant.variantKey
+        || identitySignature(item) !== identitySignature(variant.item)
+        || cleanForPromotionalText(item.id_articulo)?.toUpperCase() !== variant.providerSku
+        || variant.variantSku !== variant.variantKey) fields.add("source_identity");
+    const price = resolveForPromotionalApiCost(item);
+    const rawCost = evidenceNumber(item.precio_desc);
+    if (price.manual_review || rawCost === null || rawCost <= 0
+        || price.unit_cost !== rawCost || variant.unitCost !== rawCost
+        || variant.costSource !== price.source) fields.add("unit_cost");
+    if (price.commercial_mode !== variant.commercialMode) fields.add("commercial_mode");
+    const stock = evidenceNumber(item.inventario);
+    if (stock === null || stock < 0 || Math.floor(stock) !== variant.stockQty) fields.add("stock_qty");
+  }
+  return [...fields];
+}
+
+export function validateForPromotionalPreparedValues(
+  variant: ReconciledForPromotionalVariant,
+  prepared: ApiObject,
+): string[] {
+  const expected: ApiObject = {
+    provider_sku: variant.providerSku,
+    variant_sku: variant.variantSku,
+    unit_cost: variant.unitCost,
+    stock_qty: variant.stockQty,
+    stock_status: variant.stockQty === null ? null : forPromotionalStockBucket(variant.stockQty),
+    source_field: variant.costSource,
+    commercial_mode: variant.commercialMode,
+  };
+  return Object.keys(expected).filter((field) => prepared[field] !== expected[field]);
+}
+
 function sorted(values: Set<string>): string[] {
   return [...values].sort((left, right) => left.localeCompare(right));
 }
@@ -297,23 +430,29 @@ export async function sha256Hex(value: string): Promise<string> {
     .join("");
 }
 
+export type ForPromotionalSnapshot = {
+  fingerprintVersion: number;
+  fingerprint: string;
+  variants: Array<{ variant_key: string; variant_hash: string; api_occurrences: number }>;
+};
+
 /**
- * Hash each parsed record separately. Keep only fixed-size hashes in the
- * aggregate and bound concurrent encodings so large catalogs do not require
- * a second serialized copy of every raw record.
+ * Commit to the complete multiset of raw records and their variant keys.
+ * Only fixed size hashes are aggregated and digest concurrency is bounded.
  */
-export async function fingerprintForPromotionalReconciliation(
-  result: Pick<ForPromotionalReconciliation, "sourceFingerprintInput" | "variants">,
-): Promise<string> {
-  const records = result.variants.map((variant) => ({
+export async function buildForPromotionalSnapshot(
+  result: Pick<ForPromotionalReconciliation, "variants">,
+): Promise<ForPromotionalSnapshot> {
+  const rows = result.variants.map((variant) => ({
     variant_key: variant.variantKey,
+    api_occurrences: variant.apiOccurrences,
     hashes: [] as string[],
   }));
   let pending: Array<Promise<void>> = [];
-  for (let index = 0; index < result.variants.length; index++) {
-    const row = records[index];
-    for (const item of result.variants[index].sourceItems) {
-      pending.push(sha256Hex(canonicalJson(item)).then((hash) => {
+  for (let i = 0; i < result.variants.length; i++) {
+    for (const item of result.variants[i].sourceItems) {
+      const row = rows[i];
+      pending.push(sha256Hex(canonicalForPromotionalJson(item)).then((hash) => {
         row.hashes.push(hash);
       }));
       if (pending.length === 32) {
@@ -322,13 +461,30 @@ export async function fingerprintForPromotionalReconciliation(
       }
     }
   }
-  if (pending.length > 0) await Promise.all(pending);
-  for (const row of records) row.hashes.sort();
-  return sha256Hex(JSON.stringify({
-    fingerprint_version: 2,
-    summary: result.sourceFingerprintInput,
-    records,
-  }));
+  if (pending.length) await Promise.all(pending);
+  const variants: ForPromotionalSnapshot["variants"] = [];
+  for (let i = 0; i < rows.length; i += 32) {
+    const batch = rows.slice(i, i + 32);
+    const hashes = await Promise.all(batch.map((row) => sha256Hex(
+      "forpromotional-variant-v3:" + canonicalForPromotionalJson(row.variant_key)
+        + ":" + row.hashes.sort().join(""),
+    )));
+    batch.forEach((row, index) => variants.push({
+      variant_key: row.variant_key,
+      variant_hash: hashes[index],
+      api_occurrences: row.api_occurrences,
+    }));
+  }
+  const fingerprint = await sha256Hex(
+    "forpromotional-snapshot-v3:" + variants.map((row) => row.variant_hash).sort().join(""),
+  );
+  return { fingerprintVersion: FORPROMOTIONAL_FINGERPRINT_VERSION, fingerprint, variants };
+}
+
+export async function fingerprintForPromotionalReconciliation(
+  result: Pick<ForPromotionalReconciliation, "variants">,
+): Promise<string> {
+  return (await buildForPromotionalSnapshot(result)).fingerprint;
 }
 
 /** Pure equivalent of the database absence-set report, used by local tests. */

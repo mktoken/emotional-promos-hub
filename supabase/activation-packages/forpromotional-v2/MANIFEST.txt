@@ -47,3 +47,8 @@ tests/forpromotional-curve-invariants.test.ts
 tests/forpromotional-automatic-cycle.test.ts
 tests/forpromotional-disabled-install.test.ts
 vitest.config.ts
+22_forpromotional_certification_integrity_v3.sql
+tests/forpromotional-certification-integrity.test.ts
+23_rollback_forpromotional_certification_integrity_v3.sql
+tests/forpromotional-commercial-parity.sql
+tests/forpromotional-commercial-parity.test.ts

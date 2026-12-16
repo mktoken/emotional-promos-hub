@@ -363,3 +363,18 @@ comercial crítica.
 La inclusión de un paquete no autoriza su implementación. Revisar este estándar
 cuando cambie una autoridad runtime, contrato, privacidad, release o alcance.
 No crear un segundo Decision Ledger.
+
+
+## 14. Aplicación a la metodología de entrega
+
+La secuencia y el dictamen de prioridad se registran en `docs/07_OPERATIONS_ROADMAP.md`. Este apartado concreta G01–G06 para cambios de navegación y precios.
+
+| Superficie | Evidencia focal |
+|---|---|
+| Home y catálogo | SHA, recorrido de producto y proyecto, enlaces a categorías reales, estados vacío/error, móvil y escritorio. Reutilizar evidencia cerrada solo para el mismo artefacto y alcance. |
+| Solicitud | Contrato, consentimiento, idempotencia y resultado observable en un entorno de prueba autorizado. Sin autorización de escritura, limitar la prueba hasta el envío. |
+| Precio | Fuente y versión de reglas, SKU y oferta exactos, MOQ, límites de escala, unitario, subtotal, IVA y redondeo. Contrastar motores cuando compartan contrato. |
+| Comparación | Fuente, fecha, cantidad y condiciones homologables. Registrar datos faltantes y restricciones de rentabilidad. No aprobar una política por una simulación. |
+| Entrega | Diff limitado, pruebas focales, evidencia posterior, entorno, SHA, responsable y reversión aplicable. Una prueba local no certifica producción. |
+
+Los fallos nuevos se registran con su alcance y se corrigen según su prioridad. Las pruebas y activaciones de runtime requieren autorización independiente cuando impliquen escrituras o cambios de entorno.

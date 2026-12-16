@@ -28,6 +28,47 @@ Complementa OPERACIÓN PRIMERO; no sustituye fases ni prioridades.
 - La dirección debe objetar al propietario o a los especialistas cuando la evidencia lo exige.
 - Se aplican las escalas P0/P1/P2 y R0/R1/R2 existentes.
 
+## Metodología de entrega acotada — registro 2026-12-15
+
+### Objetivo y límites
+
+Priorizar una experiencia comercial útil y rentable. Conservar la navegación y el diseño aprobados, mantener una autoridad de precios y comprobar la versión que recibe el comprador. Aplicar PE-OPS-001 y D-037 en cada decisión. Los controles G01–G06 siguen siendo los existentes.
+
+El mandato de registrar la metodología no autoriza cambios funcionales, SQL, activaciones, publicación, campañas, gasto ni modificaciones de datos. Cada cambio que afecte esos destinos requiere autorización específica. Las fases siguientes orientan el trabajo y pueden ajustarse según evidencia y prioridad comparativa.
+
+### Secuencia y criterios de cierre
+
+| Corte | Entregable | Criterio de cierre |
+|---|---|---|
+| 0. Versión | Conciliar la versión de GitHub, Lovable y el artefacto servido, con evidencia fechada. | Identificar el SHA servido y su relación con la candidata. Si no hay evidencia autorizada, cerrar este intento como CONDICIONADO y registrar el bloqueo concreto. |
+| 1. Experiencia | Validar en la versión identificada la Home, catálogo, filtros, ficha y rutas de solicitud. Reutilizar los cierres B1–B4 y Ruta B cuando correspondan al artefacto. | Dos recorridos trazables en móvil y escritorio, categorías reales, estados de error y navegación accesible. Las escrituras de prueba requieren entorno y autorización específicos. Registrar el alcance que no se pudo verificar. |
+| 2. Precios | Solo si la prioridad comparativa lo justifica, contrastar V2, el simulador de conversión y el candidato G4 con casos reproducibles. | Resultados coherentes de costo, cantidad, MOQ, unidad, subtotal y redondeo. Comparables identificados y vigentes cuando existan. Sin benchmark suficiente, informar la limitación y conservar el cálculo autorizado. No activar el candidato por superar pruebas locales. |
+| 3. Entrega | Preparar un cambio pequeño y reversible únicamente si un hallazgo justifica intervenir. | Contratos y regresiones focales pasan en el entorno declarado, evidencia vinculada al SHA, reversión definida y decisión de publicación separada. El cierre global de Brand/Web sigue siendo requisito para promoción amplia. |
+
+Los cortes no son una cadena de proyectos obligatorios. Pricing competitivo, buscador global y asesor IA mantienen su prioridad y estado propios. Una carencia independiente no bloquea la operación controlada. Un riesgo crítico demostrado de seguridad, privacidad, continuidad o integridad comercial sí puede bloquear el alcance afectado.
+
+### Método de cada cambio
+
+1. Recuperar decisión, contrato y evidencia existentes. Comparar el beneficio de intervenir con mantener el estado actual y con la alternativa más cercana. Registrar costo, entorno, responsable, riesgo de posponer y dictamen GO, NO-GO o CONDICIONADO.
+2. Fijar un solo problema, archivos permitidos, resultado esperado y criterio de cierre. Identificar qué autoridades y contratos quedan protegidos. Estimar recursos y créditos antes de ejecutar.
+3. Preparar casos deterministas y comprobar primero la solución aislada. Separar evidencia estática, pruebas con datos sintéticos, integración y verificación real. Ninguna clase implica por sí sola un PASS de producción.
+4. Cuando corresponda, ejecutar regresiones focales y revisar el diff, el SHA y las dependencias. Si aparece un conflicto material, detener solo el alcance afectado y registrar la decisión necesaria.
+5. Registrar resultado y límites en el estado y la evidencia existentes. Cerrar el corte o dejar un bloqueo concreto. Repriorizar el siguiente corte con PE-OPS-001. La promoción y el rollback conservan sus autorizaciones específicas.
+
+### Reglas de integridad comercial
+
+- Conservar la autoridad de Pricing V2, búsqueda, stock, identidad de variantes y solicitudes. No replicar cálculos comerciales en la interfaz.
+- Separar la política progresiva aprobada, el simulador de conversión y G4 V2. La instalación privada o una simulación no autorizan precios públicos.
+- En G4, comprobar fuentes y escalas de la oferta exacta, mínimos, anclas, índices y el efecto del redondeo. Contrastar los resultados de SQL y TypeScript cuando ambos expresen el mismo contrato.
+- Comparar competidores con producto y condiciones homologables, cantidad, moneda, IVA, impresión, envío, disponibilidad y fecha. Si los datos o el margen autorizado impiden competir, registrar la excepción y solicitar decisión comercial antes de cambiar la regla.
+- Medir errores de navegación, solicitudes válidas y diferencias de precio con el alcance y el entorno declarados. Definir una línea base antes de fijar metas de conversión.
+
+### Siguiente acción única
+
+GO para conciliación documental de solo lectura. GitHub main estaba en `2e1921ec4a0274f1a31ef0036296d4dbd55fb171` y los metadatos de Lovable señalaban `ff1a87fec68e2532616442eb082ab10a2721b671` en el corte del 2026-12-15. La segunda referencia estaba 45 commits por delante. El candidato `a5415966e639d3718ac8b442c72de0cdbeb27d29` pertenece a otra rama. Ninguna referencia acredita el SHA servido.
+
+Buscar una evidencia autorizada del artefacto desplegado y relacionarla con esas referencias. Registrar el resultado una vez. Si no se obtiene, mantener CONDICIONADO para lanzamiento y continuar solo con tareas independientes justificadas. No publicar ni modificar runtime en este corte.
+
 ## Prioridades
 
 | Prioridad | Frente | Estado de alcance |

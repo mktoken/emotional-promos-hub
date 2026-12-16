@@ -1,5 +1,14 @@
 # ESTADO MAESTRO — EMOTIONAL PROMOS HUB
 
+## Metodología de entrega acotada — D-038
+
+El propietario solicitó registrar una estrategia flexible de trabajo. La secuencia, los criterios y la comparación de prioridades se encuentran en `docs/07_OPERATIONS_ROADMAP.md`. D-037 y los controles G01–G06 permanecen vigentes.
+
+Corte documental 2026-12-15. GitHub main y los metadatos de Lovable señalan versiones distintas. El SHA servido sigue sin acreditarse. La conciliación documental es parcial y el lanzamiento público permanece CONDICIONADO. Los cierres históricos de Brand/Web, Ruta B y Pricing conservan sus alcances originales.
+
+Siguiente acción única. Obtener evidencia autorizada del SHA servido y relacionarla con la versión candidata. Si no está disponible, registrar el bloqueo concreto y mantener el estado condicionado. No se autorizaron cambios funcionales ni publicación.
+
+
 ## PE-OPS-001 — Política de prioridad comparativa (D-037, vigente desde 2026-11-09)
 
 Adoptada por aprobación expresa del propietario. Toda iniciativa requiere prioridad comparativa acreditada antes de ejecutarse; sin ella es NO-GO o POSPONER. Regla en `docs/07_OPERATIONS_ROADMAP.md`; decisión en `docs/02_DECISION_LOG.md`; pre-flight en `AGENTS.md`. No modifica hechos anteriores de este documento.

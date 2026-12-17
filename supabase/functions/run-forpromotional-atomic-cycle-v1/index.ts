@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
     stage = "begin";
     beginAttempted = true;
     idempotencyKey = slotKey(new Date());
-    const begin = await supabase.rpc("pe_forpromotional_cycle_begin_v1", {
+    const begin = await supabase.rpc("pe_forpromotional_cycle_begin_daily_v1", {
       p_idempotency_key: idempotencyKey,
       p_trigger: "cron",
     });
@@ -107,6 +107,10 @@ Deno.serve(async (req) => {
     if (begin.error?.code === "P0001") beginAttempted = false;
     if (begin.error) throw new Error(`cycle begin: ${begin.error.message}`);
     const beginResult = asObject(begin.data);
+    if (beginResult.ok === true && beginResult.skipped === true && typeof beginResult.reason === "string") {
+      beginAttempted = false;
+      return jsonResponse(200, { ok: true, skipped: true, reason: beginResult.reason });
+    }
     runId = typeof beginResult.run_id === "string" ? beginResult.run_id : null;
     candidateId = typeof beginResult.candidate_id === "string" ? beginResult.candidate_id : null;
     if (!runId || !candidateId) {

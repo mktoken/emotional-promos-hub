@@ -86,6 +86,9 @@ describe("ForPromotional certification integrity", () => {
     expect(sql).toContain("snapshot retry differs from the stored row");
     expect(sql).toContain("RETURN NULL;");
     expect(sync).toContain('rpc("pe_forpromotional_bind_snapshot_v3"');
-    expect(sync).toContain('rpc("pe_forpromotional_complete_snapshot_v3"');
+    expect(sync).toContain('rpc("pe_forpromotional_complete_source_v1"');
+    const daily = readFileSync(new URL("../25_forpromotional_daily_source_snapshot.sql", import.meta.url), "utf8");
+    expect(daily).toContain("public.pe_forpromotional_bind_snapshot_v3(");
+    expect(daily).toContain("public.pe_forpromotional_complete_snapshot_v3(");
   });
 });

@@ -29,7 +29,7 @@ describe("ForPromotional automatic cycle contract", () => {
 
   it("publishes only after all API pages, certification and an atomic RPC", () => {
     const source = read("functions/run-forpromotional-atomic-cycle-v1/index.ts");
-    expect(source).toContain("pe_forpromotional_cycle_begin_v1");
+    expect(source).toContain("pe_forpromotional_cycle_begin_daily_v1");
     expect(source).toContain('mode: "shadow_write"');
     expect(source).toContain("pe_forpromotional_cycle_certify_v1");
     expect(source).toContain("pe_forpromotional_cycle_activate_v1");

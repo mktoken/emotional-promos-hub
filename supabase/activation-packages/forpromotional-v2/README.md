@@ -300,3 +300,52 @@ El procedimiento propuesto para un ciclo interrumpido está en
 `recovery/README.md` y `recovery/24_recover_interrupted_forpromotional_cycle.sql`.
 Requiere pausa, confirmación del operador y evidencia consistente. No reanuda
 el ciclo ni desbloquea por antigüedad.
+
+
+## Propuesta local para captura diaria de ForPromotional
+
+Los archivos 25 y 26 y las versiones de las dos Edge Functions son una
+propuesta pendiente de integración en PostgreSQL y Edge. Este paquete no
+cambia el cron ni habilita la política. No aplicar en producción sin revisar
+el resultado de las pruebas y autorizar la operación.
+
+- Se conserva el cron existente de cinco minutos. El nuevo inicio permite
+  un ciclo exitoso por día de calendario en `America/Mexico_City`.
+- Se permite un máximo de tres intentos diarios, con al menos 15 minutos entre
+  inicios. Cada candidato reserva una sola llamada al proveedor. Ante una
+  captura incierta, no se vuelve a consultar al proveedor con ese candidato.
+- La captura privada se valida contra la huella V3 antes de leer sus páginas.
+  Los reintentos usan las mismas páginas y la misma carga capturada. Tras completar el candidato se
+  eliminan los datos temporales; la evidencia V3 y los metadatos permanecen.
+  Los intentos fallidos conservan la captura para revisión manual.
+- La instalación requiere ciclo pausado y sin candidatos abiertos. Guarda el
+  umbral anterior de obsolescencia y propone 36 horas. La reversión 26 exige
+  ciclo pausado, trabajo terminado y versiones Edge anteriores restauradas.
+  Conserva las capturas en un esquema privado y restaura el umbral anterior
+  si no fue modificado. Comprueba también las definiciones y permisos de las
+  funciones instaladas. No despliega Edge ni modifica el cron.
+- Las llamadas manuales en `dry_run` siguen consultando al proveedor. No
+  están incluidas en el límite diario del orquestador.
+
+### Validación local
+
+Con Node 24, desde la raíz del repositorio
+
+```bash
+node --experimental-strip-types --test supabase/activation-packages/forpromotional-v2/tests/forpromotional-daily-source.node.mjs
+```
+
+Con binarios PostgreSQL locales, usuario sin privilegios de root y Node 24,
+el siguiente arnés crea y elimina una instancia desechable solo por socket.
+No usa conexiones de producción
+
+```bash
+python3 supabase/activation-packages/forpromotional-v2/tests/forpromotional-daily-source-postgres.py --pg-bin /ruta/a/postgresql/bin
+```
+
+Las pruebas Deno del lector privado se ejecutan con
+`deno test --no-lock --no-config --no-remote --no-npm supabase/activation-packages/forpromotional-v2/tests/forpromotional-daily-source.deno.ts`.
+También deben ejecutarse las pruebas Vitest, la validación Deno y la
+integración Edge/PostgREST antes de cualquier decisión de despliegue. El
+envío de la captura completa a PostgreSQL y sus límites de tamaño, tiempo y
+memoria requieren medición con volumen representativo.

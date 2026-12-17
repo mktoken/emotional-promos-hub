@@ -60,3 +60,12 @@ recovery/README.md
 tests/forpromotional-cycle-recovery-local.py
 tests/fixtures/forpromotional-cycle-recovery.sql
 tests/fixtures/forpromotional-cycle-recovery-active.sql
+
+25_forpromotional_daily_source_snapshot.sql
+26_rollback_forpromotional_daily_source_snapshot.sql
+functions/_shared/forpromotional-source-page.ts
+tests/forpromotional-daily-source.test.ts
+tests/forpromotional-daily-source.node.mjs
+tests/forpromotional-daily-source-postgres.py
+tests/forpromotional-daily-source.deno.ts
+tests/fixtures/forpromotional-daily-source-complete.sql

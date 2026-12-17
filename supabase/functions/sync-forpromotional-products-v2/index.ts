@@ -6,6 +6,7 @@
 // - no expone tokens, payloads completos, costos, URLs ni proveedor en la respuesta.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { loadForPromotionalSourcePage } from "../_shared/forpromotional-source-page.ts";
 import { resolveForPromotionalApiCost } from "../_shared/forpromotional-api-cost.ts";
 import {
   buildForPromotionalSnapshot,
@@ -49,6 +50,14 @@ const EXPECTED_COLUMNS: Record<string, string[]> = {
     "id","oferta_id","proveedor_id","cantidad","disponibilidad",
   ],
 };
+
+class ProviderResponseError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 
 function jsonResponse(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
@@ -271,45 +280,134 @@ Deno.serve(async (req) => {
       });
     }
     const proveedor_id = prov.id as string;
+    let candidateBaseGenerationId = "";
 
-    // Fetch API
-    stage = "fetch_api";
-    const apiRes = await fetch(ENDPOINT, {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${TOKEN}`,
-        accept: "application/json",
-      },
-    });
-    const apiText = await apiRes.text();
-    if (!apiRes.ok) {
-      return jsonResponse(apiRes.status, {
-        ok: false, stage,
-        provider: PROVIDER_CODE,
-        status: apiRes.status,
-        error_message: `HTTP ${apiRes.status}`,
-      });
+    if (mode === "shadow_write") {
+      stage = "shadow_candidate";
+      const { data: candidate, error: candidateError } = await supabase
+        .from("forpromotional_atomic_candidates")
+        .select("id,status,provider_id,base_generation_id,catalog_generation_id,api_complete")
+        .eq("id", candidateId)
+        .maybeSingle();
+      if (candidateError || !candidate || (candidate.status !== "building"
+          && !(candidate.api_complete && ["certified", "active", "superseded"].includes(candidate.status)))) {
+        return jsonResponse(409, {
+          ok: false,
+          stage,
+          error_message: "candidate_id no existe o no está en estado building",
+        });
+      }
+      if (candidate.provider_id !== proveedor_id) {
+        return jsonResponse(409, {
+          ok: false,
+          stage,
+          error_message: "candidate_id pertenece a otro proveedor",
+        });
+      }
+      if (typeof candidate.base_generation_id !== "string" || !candidate.base_generation_id) {
+        return jsonResponse(409, { ok: false, stage, error_message: "candidate_id sin generación base" });
+      }
+      candidateBaseGenerationId = candidate.base_generation_id;
     }
 
-    stage = "parse";
-    let parsed: unknown = null;
-    try {
-      parsed = JSON.parse(apiText);
-    } catch {
-      return jsonResponse(502, {
-        ok: false, stage,
-        error_message: "Respuesta no-JSON del proveedor",
+    // Fetch only on the first page of a new candidate. Subsequent requests
+    // read the immutable, V3-bound private capture from PostgreSQL.
+    const fetchProducts = async (): Promise<{ list: unknown[]; topLevelKeys: string[] }> => {
+      stage = "fetch_api";
+      const response = await fetch(ENDPOINT, {
+        method: "GET",
+        headers: { authorization: `Bearer ${TOKEN}`, accept: "application/json" },
       });
-    }
+      if (!response.ok) throw new ProviderResponseError(response.status, "HTTP " + response.status);
+      stage = "parse";
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(await response.text());
+      } catch {
+        throw new ProviderResponseError(502, "Respuesta no-JSON del proveedor");
+      }
+      return locateProductList(parsed);
+    };
 
-    const { list, topLevelKeys } = locateProductList(parsed);
-    const reconciled = reconcileForPromotionalItems(list);
-    const snapshot = await buildForPromotionalSnapshot(reconciled);
+    let reconciled: ReturnType<typeof reconcileForPromotionalItems>;
+    let snapshot: { fingerprintVersion: number; fingerprint: string };
+    let topLevelKeys: string[] = [];
+    const pageLimit = limit ?? 500;
+    if (mode === "shadow_write") {
+      stage = "private_source";
+      const page = await loadForPromotionalSourcePage({
+        offset, limit: pageLimit,
+        read: async () => {
+          const { data, error } = await supabase.rpc("pe_forpromotional_read_source_v1", {
+            p_candidate_id: candidateId, p_offset: offset, p_limit: pageLimit,
+          });
+          if (error) throw new Error("source page read: " + error.message);
+          return data;
+        },
+        claim: async () => {
+          const { data, error } = await supabase.rpc("pe_forpromotional_claim_source_v1", {
+            p_candidate_id: candidateId,
+          });
+          if (error) throw new Error("source claim: " + error.message);
+          if (data?.acquired === true && typeof data.claim_id === "string") return data.claim_id;
+          if (data?.acquired === false) return null;
+          throw new Error("source claim not confirmed");
+        },
+        fetchSource: async () => {
+          const { list } = await fetchProducts();
+          const full = reconcileForPromotionalItems(list);
+          if (full.invalidRecords > 0 || full.uniqueVariants < 1
+              || full.variants.some((variant) => variant.invalidReason || variant.conflictFields.length
+                || validateForPromotionalVariantEvidence(variant).length > 0)) {
+            throw new Error("La evidencia completa del proveedor es incompleta o inconsistente");
+          }
+          const manifest = await buildForPromotionalSnapshot(full);
+          return {
+            fingerprint: manifest.fingerprint,
+            records: full.variants.flatMap((variant) => variant.sourceItems),
+            manifest: manifest.variants,
+          };
+        },
+        capture: async (source, claimId) => {
+          stage = "source_capture";
+          const { data, error } = await supabase.rpc("pe_forpromotional_capture_source_v1", {
+            p_candidate_id: candidateId, p_claim_id: claimId, p_fingerprint: source.fingerprint,
+            p_records: source.records, p_manifest: source.manifest,
+          });
+          if (error || data?.ok !== true) throw new Error("source capture: " + (error?.message ?? "unconfirmed"));
+        },
+      });
+      snapshot = { fingerprintVersion: page.fingerprintVersion, fingerprint: page.fingerprint };
+      if (page.complete) {
+        const processed = page.pageVariantCount;
+        const next = offset + processed;
+        return jsonResponse(200, {
+          ok: true, mode, candidate_id: candidateId, total_received: page.recordCount,
+          offset_applied: offset, limit_applied: pageLimit, items_processed: processed,
+          unique_variants: page.uniqueCount, duplicate_records: page.duplicateCount,
+          source_fingerprint: page.fingerprint, fingerprint_version: page.fingerprintVersion,
+          staged: 0, private_staged: 0, exceptions: 0, exception_reasons: {},
+          next_offset: next < page.uniqueCount ? next : null,
+          has_more: next < page.uniqueCount, already_complete: true,
+        });
+      }
+      const local = reconcileForPromotionalItems(page.records);
+      if (local.invalidRecords !== 0 || local.uniqueVariants !== page.pageVariantCount) {
+        throw new Error("La página privada no coincide con sus variantes esperadas");
+      }
+      reconciled = { ...local, sourceRecords: page.recordCount, uniqueVariants: page.uniqueCount,
+        duplicateRecords: page.duplicateCount };
+    } else {
+      const fetched = await fetchProducts();
+      topLevelKeys = fetched.topLevelKeys;
+      reconciled = reconcileForPromotionalItems(fetched.list);
+      snapshot = await buildForPromotionalSnapshot(reconciled);
+    }
     const sourceFingerprint = snapshot.fingerprint;
     const itemsReceived = reconciled.sourceRecords;
     const uniqueVariants = reconciled.uniqueVariants;
     const sliceEnd = limit ? offset + limit : uniqueVariants;
-    const slice = reconciled.variants.slice(offset, sliceEnd);
+    const slice = mode === "shadow_write" ? reconciled.variants : reconciled.variants.slice(offset, sliceEnd);
     const nextOffset = offset + slice.length;
     const hasMore = nextOffset < uniqueVariants;
     const nextUrlSuggested = hasMore
@@ -381,27 +479,6 @@ Deno.serve(async (req) => {
 
     if (mode === "shadow_write") {
       stage = "shadow_candidate";
-      const { data: candidate, error: candidateError } = await supabase
-        .from("forpromotional_atomic_candidates")
-        .select("id,status,provider_id,base_generation_id,catalog_generation_id,api_complete")
-        .eq("id", candidateId)
-        .maybeSingle();
-      if (candidateError || !candidate || (candidate.status !== "building"
-          && !(candidate.api_complete && ["certified", "active", "superseded"].includes(candidate.status)))) {
-        return jsonResponse(409, {
-          ok: false,
-          stage,
-          error_message: "candidate_id no existe o no está en estado building",
-        });
-      }
-      if (candidate.provider_id !== proveedor_id) {
-        return jsonResponse(409, {
-          ok: false,
-          stage,
-          error_message: "candidate_id pertenece a otro proveedor",
-        });
-      }
-
       if (reconciled.invalidRecords > 0 || uniqueVariants === 0 || offset >= uniqueVariants
           || reconciled.variants.some((variant) => variant.invalidReason || variant.conflictFields.length
             || validateForPromotionalVariantEvidence(variant).length > 0)) {
@@ -418,7 +495,7 @@ Deno.serve(async (req) => {
         p_unique_count: uniqueVariants,
         p_duplicate_count: reconciled.duplicateRecords,
         p_offset: offset,
-        p_manifest: offset === 0 ? snapshot.variants : null,
+        p_manifest: null,
       });
       if (binding.error) throw new Error("snapshot binding: " + binding.error.message);
       if (binding.data?.complete === true) {
@@ -658,7 +735,7 @@ Deno.serve(async (req) => {
         const { data: baseRows, error: baseError } = await supabase
           .from("catalog_price_cache_v2_shadow")
           .select("product_id")
-          .eq("generation_id", candidate.base_generation_id)
+          .eq("generation_id", candidateBaseGenerationId)
           .eq("product_id", productId)
           .limit(2);
         if (baseError) throw new Error(`candidate base lookup: ${baseError.message}`);
@@ -710,9 +787,8 @@ Deno.serve(async (req) => {
       }
 
       if (!hasMore) {
-        const completion = await supabase.rpc("pe_forpromotional_complete_snapshot_v3", {
+        const completion = await supabase.rpc("pe_forpromotional_complete_source_v1", {
           p_candidate_id: candidateId,
-          p_fingerprint_version: snapshot.fingerprintVersion,
           p_fingerprint: sourceFingerprint,
         });
         if (completion.error) throw new Error("snapshot completion: " + completion.error.message);
@@ -724,7 +800,7 @@ Deno.serve(async (req) => {
         candidate_id: candidateId,
         total_received: itemsReceived,
         offset_applied: offset,
-        limit_applied: limit ?? null,
+        limit_applied: pageLimit,
         items_processed: slice.length,
         unique_variants: uniqueVariants,
         duplicate_records: reconciled.duplicateRecords,
@@ -751,6 +827,9 @@ Deno.serve(async (req) => {
     });
 
   } catch (e) {
+    if (e instanceof ProviderResponseError) {
+      return jsonResponse(e.status, { ok: false, stage, provider: PROVIDER_CODE, error_message: e.message });
+    }
     console.log("fatal", { stage, error: e instanceof Error ? e.message : "unknown" });
     return jsonResponse(500, {
       ok: false,

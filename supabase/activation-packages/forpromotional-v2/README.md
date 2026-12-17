@@ -293,3 +293,10 @@ La prueba SQL de paridad comercial está en
 tests/forpromotional-commercial-parity.sql. Vitest usa sus casos para comprobar
 el resolvedor TypeScript. La prueba PostgreSQL requiere un entorno aislado y
 autorizado después de instalar SQL 22.
+
+## Recuperación manual del cierre
+
+El procedimiento propuesto para un ciclo interrumpido está en
+`recovery/README.md` y `recovery/24_recover_interrupted_forpromotional_cycle.sql`.
+Requiere pausa, confirmación del operador y evidencia consistente. No reanuda
+el ciclo ni desbloquea por antigüedad.

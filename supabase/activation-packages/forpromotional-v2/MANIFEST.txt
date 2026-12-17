@@ -52,3 +52,11 @@ tests/forpromotional-certification-integrity.test.ts
 23_rollback_forpromotional_certification_integrity_v3.sql
 tests/forpromotional-commercial-parity.sql
 tests/forpromotional-commercial-parity.test.ts
+
+functions/run-forpromotional-atomic-cycle-v1/cycle-close.ts
+tests/forpromotional-cycle-close.test.ts
+recovery/24_recover_interrupted_forpromotional_cycle.sql
+recovery/README.md
+tests/forpromotional-cycle-recovery-local.py
+tests/fixtures/forpromotional-cycle-recovery.sql
+tests/fixtures/forpromotional-cycle-recovery-active.sql

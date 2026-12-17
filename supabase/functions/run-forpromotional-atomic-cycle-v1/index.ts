@@ -4,6 +4,7 @@
 // It never writes live costs, stock, flags or releases directly.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { closeFailedCycle, finishRun } from "./cycle-close.ts";
 import { matchesForPromotionalSnapshotBinding } from "../_shared/forpromotional-reconciliation.ts";
 
 const corsHeaders = {
@@ -38,39 +39,6 @@ function slotKey(now: Date): string {
   return `${PROVIDER}:atomic-cycle:${slot}`;
 }
 
-async function failCandidate(
-  supabase: SupabaseClient,
-  candidateId: string | null,
-  reason: string,
-): Promise<void> {
-  if (!candidateId) return;
-  await supabase
-    .from("forpromotional_atomic_candidates")
-    .update({
-      status: "failed",
-      validation_report: { automatic_cycle: true, failure: reason.slice(0, 2000) },
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", candidateId)
-    .in("status", ["building", "certified"]);
-}
-
-async function finishRun(
-  supabase: SupabaseClient,
-  runId: string | null,
-  status: "succeeded" | "failed" | "skipped",
-  result: Record<string, unknown>,
-  failure: string | null,
-): Promise<void> {
-  if (!runId) return;
-  await supabase.rpc("pe_forpromotional_cycle_finish_v1", {
-    p_run_id: runId,
-    p_status: status,
-    p_result: result,
-    p_error: failure,
-  });
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
 
@@ -79,6 +47,9 @@ Deno.serve(async (req) => {
   let runId: string | null = null;
   let candidateId: string | null = null;
   let stage = "init";
+  let beginAttempted = false;
+  let idempotencyKey: string | null = null;
+  let activationConfirmed = false;
   const pageResults: Array<Record<string, unknown>> = [];
 
   try {
@@ -126,10 +97,14 @@ Deno.serve(async (req) => {
     }
 
     stage = "begin";
+    beginAttempted = true;
+    idempotencyKey = slotKey(new Date());
     const begin = await supabase.rpc("pe_forpromotional_cycle_begin_v1", {
-      p_idempotency_key: slotKey(new Date()),
+      p_idempotency_key: idempotencyKey,
       p_trigger: "cron",
     });
+    // A PostgreSQL exception rolls back the begin transaction.
+    if (begin.error?.code === "P0001") beginAttempted = false;
     if (begin.error) throw new Error(`cycle begin: ${begin.error.message}`);
     const beginResult = asObject(begin.data);
     runId = typeof beginResult.run_id === "string" ? beginResult.run_id : null;
@@ -250,6 +225,11 @@ Deno.serve(async (req) => {
       p_candidate_id: candidateId,
     });
     if (activation.error) throw new Error(`atomic activation: ${activation.error.message}`);
+    const activationReceipt = asObject(activation.data);
+    if (activationReceipt.ok !== true || activationReceipt.candidate_id !== candidateId) {
+      throw new Error("atomic activation was not confirmed");
+    }
+    activationConfirmed = true;
 
     const result = {
       pages: pageResults,
@@ -264,28 +244,25 @@ Deno.serve(async (req) => {
       live_write_scope: "forpromotional candidate rows, factor, policy flag and release pointer only",
       g4_cdo_write_scope: "none",
     };
+    stage = "finish";
     await finishRun(supabase, runId, "succeeded", result, null);
     return jsonResponse(200, { ok: true, status: "succeeded", run_id: runId, candidate_id: candidateId, ...result });
   } catch (error) {
     const message = errorMessage(error);
-    if (supabase) {
-      await failCandidate(supabase, candidateId, `${stage}: ${message}`);
-      await finishRun(supabase, runId, "failed", {
-        stage,
-        pages: pageResults,
-        candidate_id: candidateId,
-        last_valid_generation_remains: true,
-      }, message);
-    }
+    const closure = await closeFailedCycle(supabase, {
+      beginAttempted, activationConfirmed, runId, candidateId,
+      stage, pages: pageResults, reason: stage + ": " + message,
+    });
     console.error("forpromotional automatic cycle failed", { stage, message });
     return jsonResponse(500, {
       ok: false,
-      status: "failed",
+      status: closure.requires_reconciliation ? "reconciliation_required" : "failed",
       stage,
       error_message: message,
       run_id: runId,
       candidate_id: candidateId,
-      last_valid_generation_remains: true,
+      idempotency_key: idempotencyKey,
+      ...closure,
       pages: pageResults,
     });
   }

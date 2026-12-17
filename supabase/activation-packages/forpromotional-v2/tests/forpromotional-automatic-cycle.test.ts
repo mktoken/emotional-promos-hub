@@ -33,7 +33,7 @@ describe("ForPromotional automatic cycle contract", () => {
     expect(source).toContain('mode: "shadow_write"');
     expect(source).toContain("pe_forpromotional_cycle_certify_v1");
     expect(source).toContain("pe_forpromotional_cycle_activate_v1");
-    expect(source).toContain("last_valid_generation_remains: true");
+    expect(source).toContain("requires_reconciliation");
     expect(source).toContain("API reconciliation changed during paginated cycle");
     expect(source).toContain("api_unique_variants");
     expect(source).toContain("api_duplicate_records");

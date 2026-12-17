@@ -303,3 +303,70 @@ test("publishable offers use the candidate base generation", async () => {
   assert.equal(state.costs[0].unit_cost, 75);
   assert.equal(state.costs[0].stock_qty, 42);
 });
+
+
+test("the automatic cycle defaults to the locally validated page size", async () => {
+  const state = setup();
+  const providerFetch = globalThis.fetch;
+  const limits = [];
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://local.invalid/functions/v1/sync-forpromotional-products-v2?")) {
+      limits.push(new URL(url).searchParams.get("limit"));
+      return sync(new Request(url, options));
+    }
+    return providerFetch(url);
+  };
+  const response = await runCycle(new Request("https://local.invalid/run", {
+    headers: { "x-stock-refresh-key": "synthetic-write" },
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, "succeeded");
+  assert.deepEqual(limits, ["200"]);
+  assert.equal(state.calls, 1);
+});
+
+
+test("the automatic cycle caps explicit page sizes at the validated maximum", async () => {
+  for (const requested of [200, 201, 5000]) {
+    const state = setup();
+    const providerFetch = globalThis.fetch;
+    const limits = [];
+    globalThis.fetch = async (url, options) => {
+      if (String(url).startsWith("https://local.invalid/functions/v1/sync-forpromotional-products-v2?")) {
+        limits.push(new URL(url).searchParams.get("limit"));
+        return sync(new Request(url, options));
+      }
+      return providerFetch(url);
+    };
+    const response = await runCycle(new Request("https://local.invalid/run?page_size=" + requested, {
+      headers: { "x-stock-refresh-key": "synthetic-write" },
+    }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, "succeeded");
+    assert.deepEqual(limits, ["200"]);
+    assert.equal(state.calls, 1);
+  }
+});
+
+
+test("the automatic cycle stops before exceeding the nested-call budget", async () => {
+  const state = setup(Array.from({ length: 31 }, (_, i) => item("SKU" + i)));
+  const providerFetch = globalThis.fetch;
+  let nestedCalls = 0;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("https://local.invalid/functions/v1/sync-forpromotional-products-v2?")) {
+      nestedCalls++;
+      return sync(new Request(url, options));
+    }
+    return providerFetch(url);
+  };
+  const response = await runCycle(new Request("https://local.invalid/run?page_size=1", {
+    headers: { "x-stock-refresh-key": "synthetic-write" },
+  }));
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.match(body.error_message, /Edge nested call budget exceeded/);
+  assert.equal(nestedCalls, 30);
+  assert.equal(state.calls, 1);
+  assert.equal(state.rpc.includes("pe_forpromotional_cycle_certify_v1"), false);
+});

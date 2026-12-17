@@ -17,7 +17,10 @@ const corsHeaders = {
 const PROVIDER = "forpromotional";
 const CRON_NAME = "catalog-stock-refresh-forpromotional";
 const CYCLE_ROUTE = "/run-forpromotional-atomic-cycle-v1";
-const DEFAULT_PAGE_SIZE = 500;
+const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = MAX_PAGE_SIZE;
+const NESTED_CALL_LIMIT = 30;
+const NESTED_CALL_WINDOW_MS = 60_000;
 const DEFAULT_MAX_PAGES = 1000;
 
 type SupabaseClient = ReturnType<typeof createClient>;
@@ -73,7 +76,7 @@ Deno.serve(async (req) => {
 
     const pageSize = Math.max(1, Math.min(
       Number.parseInt(url.searchParams.get("page_size") ?? String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE,
-      5000,
+      MAX_PAGE_SIZE,
     ));
     const maxPages = Math.max(1, Math.min(
       Number.parseInt(url.searchParams.get("max_pages") ?? String(DEFAULT_MAX_PAGES), 10) || DEFAULT_MAX_PAGES,
@@ -149,9 +152,16 @@ Deno.serve(async (req) => {
     let expectedFingerprintVersion: number | null = null;
     let page = 0;
     let hasMore = true;
+    const nestedCallTimes: number[] = [];
     while (hasMore) {
       page += 1;
       if (page > maxPages) throw new Error(`maximum API pages exceeded: ${maxPages}`);
+      const now = performance.now();
+      if (nestedCallTimes.length >= NESTED_CALL_LIMIT
+        && now - nestedCallTimes[nestedCallTimes.length - NESTED_CALL_LIMIT] < NESTED_CALL_WINDOW_MS) {
+        throw new Error('Edge nested call budget exceeded: 30 calls in 60 seconds');
+      }
+      nestedCallTimes.push(now);
       const query = new URLSearchParams({
         mode: "shadow_write",
         candidate_id: candidateId,

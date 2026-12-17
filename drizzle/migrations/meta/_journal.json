@@ -85,6 +85,13 @@
       "when": 1797527875884,
       "tag": "0011_forpromotional_certification_integrity_v3_apply",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797528320740,
+      "tag": "0012_forpromotional_daily_source_snapshot_apply",
+      "breakpoints": true
     }
   ]
 }

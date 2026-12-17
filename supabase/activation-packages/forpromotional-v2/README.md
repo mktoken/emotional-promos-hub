@@ -349,3 +349,43 @@ También deben ejecutarse las pruebas Vitest, la validación Deno y la
 integración Edge/PostgREST antes de cualquier decisión de despliegue. El
 envío de la captura completa a PostgreSQL y sus límites de tamaño, tiempo y
 memoria requieren medición con volumen representativo.
+
+## Instalación incremental propuesta para SQL 22 y 25
+
+Este corte conserva las instalaciones base compatibles de 10, 10a y 16. No incluye SQL 03, activación comercial, despliegue de Edge Functions, llamadas al proveedor ni cambios de cron. El procedimiento describe una operación futura. No acredita instalación.
+
+### Alcance y prioridad
+
+La preparación local reduce el riesgo de alterar la ruta G4 al reutilizar una instalación histórica que reemplaza la función pública. La operación web P0 conserva su prioridad comercial. Este procedimiento no exige créditos de Lovable ni ejecución en producción. Se cierra cuando el orden, las huellas y la reversión quedan documentados para el SHA fijado. La instalación real mantiene su propia autorización y evaluación de prioridad.
+
+### Archivos fijados
+
+Fuente `mktoken/emotional-promos-hub`, PR #2, SHA `9fb7eebcfab67ba3618332c41ed5a7f2034cfa84`.
+
+| Archivo | SHA-256 |
+|---|---|
+| `22_forpromotional_certification_integrity_v3.sql` | `5169ff4e7be77f63e0e5bcd69487a6782b0ec48ec2cf47613a2e6cff0b3511da` |
+| `25_forpromotional_daily_source_snapshot.sql` | `dd98136242faaa16e1381f7929e4fbad80f803f1151691da67c17e4d63fe5920` |
+| `26_rollback_forpromotional_daily_source_snapshot.sql` | `58388512412492380ce88520a913a27130dd618fb6143ec379dc8b90c61f7046` |
+| `23_rollback_forpromotional_certification_integrity_v3.sql` | `05c5a650c43db8d20695cf4a8d7108ec82e1dd17fac7f1185dd01938e95fcd3a` |
+
+### Condiciones antes de instalar
+
+1. Contar con autorización específica para la ventana, un procedimiento de migración versionado y el operador responsable. Si no existe una vía registrada compatible con el proyecto, detener la instalación.
+2. Confirmar que las bases de 10, 10a y 16 corresponden al contrato requerido. Mantener el ciclo automático deshabilitado, sin ejecuciones ni candidatos abiertos. SQL 22 y 25 no deben estar instalados previamente.
+3. Disponer del respaldo y de la evidencia de estado, definiciones y permisos necesarios para la reversión. Registrar el estado anterior del ciclo, las políticas, el cron y las cotizaciones de control mediante el procedimiento autorizado.
+4. Verificar las huellas de los archivos y conservar el cron legado, las políticas comerciales, los precios y los procesos existentes. Ante diferencias sin explicar, detener el corte.
+
+### Secuencia
+
+1. Aplicar únicamente SQL 22 por la vía de migración autorizada. Su instalación añade controles de certificación a las tablas privadas de ForPromotional.
+2. Si SQL 22 confirma su transacción, aplicar SQL 25. Este añade la captura diaria privada y ajusta `stale_after` a 36 horas. El ciclo debe permanecer deshabilitado.
+3. Verificar la instalación registrada, el estado deshabilitado, la ausencia de cambios en G4 y las cotizaciones de control, y la conservación del cron y las políticas comerciales. Documentar el resultado antes de habilitar cualquier otra superficie.
+
+### Reversión
+
+Si SQL 22 falla dentro de su transacción, detener la secuencia. Si 22 se confirmó y 25 falló, comprobar el estado registrado antes de considerar SQL 23. Si ambos se confirmaron, la reversión propuesta es SQL 26 y después SQL 23.
+
+Antes de revertir, confirmar que el ciclo está deshabilitado, que no hay trabajos ni candidatos activos y que los escritores correspondientes están detenidos. Restaurar versiones Edge previas solo si se hubieran cambiado bajo otra autorización. Los scripts verifican definiciones y permisos y pueden detenerse si el estado cambió. Conservar sus archivos de evidencia y no forzar la reversión.
+
+Este procedimiento no autoriza habilitar la política, cambiar cron, publicar Edge Functions ni ejecutar SQL 03.

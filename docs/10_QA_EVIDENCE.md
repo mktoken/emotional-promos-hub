@@ -2309,3 +2309,11 @@ no ejecuta ni repite SQL live.
 The earlier PRECHECK V2 replay conflict was caused by stale pre-R2 function
 fingerprints. PRECHECK V3 recognizes the deployed corrected bodies. No rollback
 or migration replay was performed.
+
+## ForPromotional — SQL 22 → 25 y G4, 17 de diciembre de 2026
+
+- Fuente de código fijada al SHA `9fb7eebcfab67ba3618332c41ed5a7f2034cfa84`.
+- El operador reportó 23/23 aserciones locales en PostgreSQL 16.15. Los precios V2 eran sintéticos y el adaptador G4 completo no se ejecutó. Huella comunicada del archivo de evidencia `ce86a28180a2a078990214caebae5487686fe044ec414a0fd055bcc5aa17f616`. El archivo no se verificó de forma independiente en esta revisión.
+- La consulta de metadatos autorizada devolvió las definiciones de `g4_get_public_product_price_quote_shadow_v1` y `g4_calculate_product_price_v2_shadow_v1`. Las huellas MD5 de sus cuerpos fueron `c68e1ce2aba73474d68f95b53cca2875` y `0ea4443ca9ac577575f90834e15a8229`, respectivamente.
+- La inspección de SQL 22 y 25 no encontró cambios directos en esas funciones o en tablas de costos compartidas. SQL 22 lee ofertas, productos brutos y escalas. SQL 25 modifica el umbral privado del ciclo a 36 horas.
+- Las dependencias transitivas del calculador y el comportamiento posterior a una instalación real no quedaron comprobados. Dictamen limitado a compatibilidad directa, condicionado para producción.

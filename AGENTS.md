@@ -19,6 +19,7 @@ El registro de especialistas es una capa de enrutamiento y plantillas de rol. No
 - Reutilizar las ocho skills canónicas existentes antes de crear otra skill.
 - Ejecutar el pre-flight de `pe-specialist-orchestrator` en tareas de marca, UX, contenido, evidencia o adquisición.
 - No reabrir componentes, contratos o datos certificados sin evidencia concreta de regresión.
+- Continuar de forma autónoma con el siguiente paso de mayor valor cuando esté dentro del alcance autorizado. Evitar preguntas de rutina y no volver a solicitar autorizaciones ya concedidas. Las acciones sobre producción, SQL, GitHub, Lovable y demás superficies protegidas conservan el requisito de autorización explícita y específica.
 - No modificar producción, Supabase, Lovable, GitHub, CRM, pricing, stock, proveedores, catálogo o imágenes sin autorización explícita y específica.
 
 ## Pre-flight obligatorio PE-OPS-001 (D-037)

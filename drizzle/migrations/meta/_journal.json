@@ -78,6 +78,13 @@
       "when": 1792121391348,
       "tag": "0010_g4_model_variant_governance_coverage_v1_apply",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797527875884,
+      "tag": "0011_forpromotional_certification_integrity_v3_apply",
+      "breakpoints": true
     }
   ]
 }

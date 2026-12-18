@@ -4,6 +4,8 @@
 // It never writes live costs, stock, flags or releases directly.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { closeFailedCycle, finishRun } from "./cycle-close.ts";
+import { matchesForPromotionalSnapshotBinding } from "../_shared/forpromotional-reconciliation.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,7 +17,10 @@ const corsHeaders = {
 const PROVIDER = "forpromotional";
 const CRON_NAME = "catalog-stock-refresh-forpromotional";
 const CYCLE_ROUTE = "/run-forpromotional-atomic-cycle-v1";
-const DEFAULT_PAGE_SIZE = 500;
+const MAX_PAGE_SIZE = 200;
+const DEFAULT_PAGE_SIZE = MAX_PAGE_SIZE;
+const NESTED_CALL_LIMIT = 30;
+const NESTED_CALL_WINDOW_MS = 60_000;
 const DEFAULT_MAX_PAGES = 1000;
 
 type SupabaseClient = ReturnType<typeof createClient>;
@@ -37,39 +42,6 @@ function slotKey(now: Date): string {
   return `${PROVIDER}:atomic-cycle:${slot}`;
 }
 
-async function failCandidate(
-  supabase: SupabaseClient,
-  candidateId: string | null,
-  reason: string,
-): Promise<void> {
-  if (!candidateId) return;
-  await supabase
-    .from("forpromotional_atomic_candidates")
-    .update({
-      status: "failed",
-      validation_report: { automatic_cycle: true, failure: reason.slice(0, 2000) },
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", candidateId)
-    .in("status", ["building", "certified"]);
-}
-
-async function finishRun(
-  supabase: SupabaseClient,
-  runId: string | null,
-  status: "succeeded" | "failed" | "skipped",
-  result: Record<string, unknown>,
-  failure: string | null,
-): Promise<void> {
-  if (!runId) return;
-  await supabase.rpc("pe_forpromotional_cycle_finish_v1", {
-    p_run_id: runId,
-    p_status: status,
-    p_result: result,
-    p_error: failure,
-  });
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { status: 200, headers: corsHeaders });
 
@@ -78,6 +50,9 @@ Deno.serve(async (req) => {
   let runId: string | null = null;
   let candidateId: string | null = null;
   let stage = "init";
+  let beginAttempted = false;
+  let idempotencyKey: string | null = null;
+  let activationConfirmed = false;
   const pageResults: Array<Record<string, unknown>> = [];
 
   try {
@@ -101,7 +76,7 @@ Deno.serve(async (req) => {
 
     const pageSize = Math.max(1, Math.min(
       Number.parseInt(url.searchParams.get("page_size") ?? String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE,
-      5000,
+      MAX_PAGE_SIZE,
     ));
     const maxPages = Math.max(1, Math.min(
       Number.parseInt(url.searchParams.get("max_pages") ?? String(DEFAULT_MAX_PAGES), 10) || DEFAULT_MAX_PAGES,
@@ -125,12 +100,20 @@ Deno.serve(async (req) => {
     }
 
     stage = "begin";
-    const begin = await supabase.rpc("pe_forpromotional_cycle_begin_v1", {
-      p_idempotency_key: slotKey(new Date()),
+    beginAttempted = true;
+    idempotencyKey = slotKey(new Date());
+    const begin = await supabase.rpc("pe_forpromotional_cycle_begin_daily_v1", {
+      p_idempotency_key: idempotencyKey,
       p_trigger: "cron",
     });
+    // A PostgreSQL exception rolls back the begin transaction.
+    if (begin.error?.code === "P0001") beginAttempted = false;
     if (begin.error) throw new Error(`cycle begin: ${begin.error.message}`);
     const beginResult = asObject(begin.data);
+    if (beginResult.ok === true && beginResult.skipped === true && typeof beginResult.reason === "string") {
+      beginAttempted = false;
+      return jsonResponse(200, { ok: true, skipped: true, reason: beginResult.reason });
+    }
     runId = typeof beginResult.run_id === "string" ? beginResult.run_id : null;
     candidateId = typeof beginResult.candidate_id === "string" ? beginResult.candidate_id : null;
     if (!runId || !candidateId) {
@@ -166,11 +149,19 @@ Deno.serve(async (req) => {
     let expectedUniqueVariants: number | null = null;
     let expectedDuplicateRecords: number | null = null;
     let expectedFingerprint: string | null = null;
+    let expectedFingerprintVersion: number | null = null;
     let page = 0;
     let hasMore = true;
+    const nestedCallTimes: number[] = [];
     while (hasMore) {
       page += 1;
       if (page > maxPages) throw new Error(`maximum API pages exceeded: ${maxPages}`);
+      const now = performance.now();
+      if (nestedCallTimes.length >= NESTED_CALL_LIMIT
+        && now - nestedCallTimes[nestedCallTimes.length - NESTED_CALL_LIMIT] < NESTED_CALL_WINDOW_MS) {
+        throw new Error('Edge nested call budget exceeded: 30 calls in 60 seconds');
+      }
+      nestedCallTimes.push(now);
       const query = new URLSearchParams({
         mode: "shadow_write",
         candidate_id: candidateId,
@@ -187,6 +178,7 @@ Deno.serve(async (req) => {
       const uniqueVariants = Number(body.unique_variants ?? 0);
       const duplicateRecords = Number(body.duplicate_records ?? 0);
       const fingerprint = String(body.source_fingerprint ?? "");
+      const fingerprintVersion = Number(body.fingerprint_version);
       const currentOffset = Number(body.offset_applied ?? offset);
       const currentPage = {
         page,
@@ -198,6 +190,7 @@ Deno.serve(async (req) => {
         unique_variants: uniqueVariants,
         duplicate_records: duplicateRecords,
         source_fingerprint: fingerprint,
+        fingerprint_version: fingerprintVersion,
         staged: Number(body.staged ?? 0),
         exceptions: Number(body.exceptions ?? 0),
         has_more: body.has_more === true,
@@ -212,11 +205,17 @@ Deno.serve(async (req) => {
         expectedUniqueVariants = uniqueVariants;
         expectedDuplicateRecords = duplicateRecords;
         expectedFingerprint = fingerprint;
+        expectedFingerprintVersion = fingerprintVersion;
       }
-      if (sourceRecords !== expectedSourceRecords
-          || uniqueVariants !== expectedUniqueVariants
-          || duplicateRecords !== expectedDuplicateRecords
-          || fingerprint !== expectedFingerprint) {
+      if (!matchesForPromotionalSnapshotBinding({
+        candidateId, fingerprintVersion: expectedFingerprintVersion ?? 0,
+        fingerprint: expectedFingerprint ?? "", recordCount: expectedSourceRecords,
+        uniqueCount: expectedUniqueVariants ?? 0, duplicateCount: expectedDuplicateRecords ?? -1,
+      }, {
+        candidateId: typeof body.candidate_id === "string" ? body.candidate_id : "",
+        fingerprintVersion, fingerprint, recordCount: sourceRecords,
+        uniqueCount: uniqueVariants, duplicateCount: duplicateRecords,
+      })) {
         throw new Error("API reconciliation changed during paginated cycle");
       }
       hasMore = body.has_more === true;
@@ -240,6 +239,11 @@ Deno.serve(async (req) => {
       p_candidate_id: candidateId,
     });
     if (activation.error) throw new Error(`atomic activation: ${activation.error.message}`);
+    const activationReceipt = asObject(activation.data);
+    if (activationReceipt.ok !== true || activationReceipt.candidate_id !== candidateId) {
+      throw new Error("atomic activation was not confirmed");
+    }
+    activationConfirmed = true;
 
     const result = {
       pages: pageResults,
@@ -247,34 +251,32 @@ Deno.serve(async (req) => {
       api_unique_variants: expectedUniqueVariants,
       api_duplicate_records: expectedDuplicateRecords,
       api_source_fingerprint: expectedFingerprint,
+      fingerprint_version: expectedFingerprintVersion,
       started_at: startedAt,
       certified: asObject(certification.data),
       activated: asObject(activation.data),
       live_write_scope: "forpromotional candidate rows, factor, policy flag and release pointer only",
       g4_cdo_write_scope: "none",
     };
+    stage = "finish";
     await finishRun(supabase, runId, "succeeded", result, null);
     return jsonResponse(200, { ok: true, status: "succeeded", run_id: runId, candidate_id: candidateId, ...result });
   } catch (error) {
     const message = errorMessage(error);
-    if (supabase) {
-      await failCandidate(supabase, candidateId, `${stage}: ${message}`);
-      await finishRun(supabase, runId, "failed", {
-        stage,
-        pages: pageResults,
-        candidate_id: candidateId,
-        last_valid_generation_remains: true,
-      }, message);
-    }
+    const closure = await closeFailedCycle(supabase, {
+      beginAttempted, activationConfirmed, runId, candidateId,
+      stage, pages: pageResults, reason: stage + ": " + message,
+    });
     console.error("forpromotional automatic cycle failed", { stage, message });
     return jsonResponse(500, {
       ok: false,
-      status: "failed",
+      status: closure.requires_reconciliation ? "reconciliation_required" : "failed",
       stage,
       error_message: message,
       run_id: runId,
       candidate_id: candidateId,
-      last_valid_generation_remains: true,
+      idempotency_key: idempotencyKey,
+      ...closure,
       pages: pageResults,
     });
   }

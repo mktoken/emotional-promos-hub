@@ -2279,3 +2279,14 @@ La elegibilidad versionada es: `public_visible`, `price_valid`,
 proyección ya no usa `activo`, `pilot` ni `catalog_price_cache` como gates.
 Los conteos CDO y el impacto BEFORE/AFTER de G4 y ForPromotional requieren
 postcheck read-only del runtime; no se inventan desde evidencia estática.
+
+## ForPromotional — preparación incremental del 17 de diciembre de 2026
+
+La propuesta corresponde al PR #2, SHA `9fb7eebcfab67ba3618332c41ed5a7f2034cfa84`. La secuencia 22 → 25 y las reversiones 26 → 23 están versionadas en `supabase/activation-packages/forpromotional-v2/`.
+
+- Estado de este corte: PROPUESTO para instalación incremental. No se ha acreditado la instalación en producción.
+- El operador reportó 23/23 comprobaciones locales en PostgreSQL 16.15 con precios sintéticos. La consulta autorizada recuperó las definiciones reales del adaptador y del calculador G4.
+- La comparación estática no encontró modificaciones directas a esas funciones ni a los costos compartidos. SQL 25 cambia `stale_after` a 36 horas.
+- La ruta G4 completa tras la instalación real sigue sin verificarse. No se ejecutaron migraciones, no se modificaron el cron ni las políticas comerciales.
+
+El procedimiento propuesto y sus condiciones de reversión constan en el README del paquete. La ejecución en producción requiere autorización específica y el procedimiento de migración registrado.

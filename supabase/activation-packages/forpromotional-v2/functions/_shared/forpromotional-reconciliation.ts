@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolveForPromotionalApiCost } from "./forpromotional-api-cost.ts";
 
 export type ApiObject = Record<string, unknown>;
@@ -191,6 +192,11 @@ export function forPromotionalStockBucket(qty: number): "disponible" | "bajo" | 
 
 // PostgreSQL's C collation orders UTF-8 strings by Unicode code point.
 function compareCodePoints(left: string, right: string): number {
+  // Without surrogates, UTF-16 code unit order is code point order. Comparing
+  // directly avoids two array allocations per comparison (CPU limit, HTTP 546).
+  if (!/[\uD800-\uDFFF]/.test(left) && !/[\uD800-\uDFFF]/.test(right)) {
+    return left < right ? -1 : left > right ? 1 : 0;
+  }
   const a = Array.from(left, (part) => part.codePointAt(0)!);
   const b = Array.from(right, (part) => part.codePointAt(0)!);
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
@@ -423,11 +429,9 @@ export function reconcileForPromotionalItems(items: unknown[]): ForPromotionalRe
 }
 
 export async function sha256Hex(value: string): Promise<string> {
-  const encoded = new TextEncoder().encode(value);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  // Same SHA-256 over the same UTF-8 bytes. The synchronous digest avoids one
+  // asynchronous WebCrypto operation per record and variant (~8,300 per capture).
+  return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 export type ForPromotionalSnapshot = {

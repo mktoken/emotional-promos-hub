@@ -78,6 +78,34 @@
       "when": 1792121391348,
       "tag": "0010_g4_model_variant_governance_coverage_v1_apply",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797527875884,
+      "tag": "0011_forpromotional_certification_integrity_v3_apply",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797528320740,
+      "tag": "0012_forpromotional_daily_source_snapshot_apply",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797573600000,
+      "tag": "0013_forpromotional_capture_hash_once",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797865200000,
+      "tag": "0014_forpromotional_capture_batches",
+      "breakpoints": true
     }
   ]
 }

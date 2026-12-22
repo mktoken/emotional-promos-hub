@@ -3723,6 +3723,330 @@ export type Database = {
         }
         Relationships: []
       }
+      forpromotional_suspension_batches: {
+        Row: {
+          actor_id: string
+          candidate_id: string
+          created_at: string
+          evidence_ref: string
+          evidence_valid_until: string
+          flag_before: NonNullable<Json>
+          id: string
+          new_cache_sha256: string | null
+          new_generation_id: string
+          new_release_after: Json | null
+          new_release_id: string
+          old_cache_sha256: string
+          old_generation_id: string
+          old_release_after: Json | null
+          old_release_before: NonNullable<Json>
+          old_release_id: string
+          reason: string
+          recovery_candidate_id: string | null
+          restore_reason: string | null
+          restored_at: string | null
+          restored_by: string | null
+          resume_evidence_ref: string | null
+          resume_evidence_sha256: string | null
+          resume_generation_id: string | null
+          resume_release_id: string | null
+          resume_valid_until: string | null
+          rule_before: NonNullable<Json>
+          scope_sha256: string
+          source_sha256: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          candidate_id: string
+          created_at?: string
+          evidence_ref: string
+          evidence_valid_until: string
+          flag_before: NonNullable<Json>
+          id?: string
+          new_cache_sha256?: string | null
+          new_generation_id: string
+          new_release_after?: Json | null
+          new_release_id: string
+          old_cache_sha256: string
+          old_generation_id: string
+          old_release_after?: Json | null
+          old_release_before: NonNullable<Json>
+          old_release_id: string
+          reason: string
+          recovery_candidate_id?: string | null
+          restore_reason?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          resume_evidence_ref?: string | null
+          resume_evidence_sha256?: string | null
+          resume_generation_id?: string | null
+          resume_release_id?: string | null
+          resume_valid_until?: string | null
+          rule_before: NonNullable<Json>
+          scope_sha256: string
+          source_sha256: string
+          status: string
+        }
+        Update: {
+          actor_id?: string
+          candidate_id?: string
+          created_at?: string
+          evidence_ref?: string
+          evidence_valid_until?: string
+          flag_before?: NonNullable<Json>
+          id?: string
+          new_cache_sha256?: string | null
+          new_generation_id?: string
+          new_release_after?: Json | null
+          new_release_id?: string
+          old_cache_sha256?: string
+          old_generation_id?: string
+          old_release_after?: Json | null
+          old_release_before?: NonNullable<Json>
+          old_release_id?: string
+          reason?: string
+          recovery_candidate_id?: string | null
+          restore_reason?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
+          resume_evidence_ref?: string | null
+          resume_evidence_sha256?: string | null
+          resume_generation_id?: string | null
+          resume_release_id?: string | null
+          resume_valid_until?: string | null
+          rule_before?: NonNullable<Json>
+          scope_sha256?: string
+          source_sha256?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forpromotional_suspension_batches_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: true
+            referencedRelation: "forpromotional_atomic_candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forpromotional_suspension_batches_recovery_candidate_id_fkey"
+            columns: ["recovery_candidate_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_atomic_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forpromotional_suspension_offers: {
+        Row: {
+          batch_id: string
+          mapping_before: NonNullable<Json>
+          offer_after: Json | null
+          offer_before: NonNullable<Json>
+          offer_id: string
+          offer_resumed: Json | null
+          provider_sku: string
+          recovery_id: string | null
+          resume_scale_after: Json | null
+          resume_scale_before: Json | null
+          resume_stock_after: Json | null
+          resume_stock_before: Json | null
+          resumed_at: string | null
+          variant_sku: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id: string
+          mapping_before: NonNullable<Json>
+          offer_after?: Json | null
+          offer_before: NonNullable<Json>
+          offer_id: string
+          offer_resumed?: Json | null
+          provider_sku: string
+          recovery_id?: string | null
+          resume_scale_after?: Json | null
+          resume_scale_before?: Json | null
+          resume_stock_after?: Json | null
+          resume_stock_before?: Json | null
+          resumed_at?: string | null
+          variant_sku: string
+        }
+        Update: {
+          batch_id?: string
+          mapping_before?: NonNullable<Json>
+          offer_after?: Json | null
+          offer_before?: NonNullable<Json>
+          offer_id?: string
+          offer_resumed?: Json | null
+          provider_sku?: string
+          recovery_id?: string | null
+          resume_scale_after?: Json | null
+          resume_scale_before?: Json | null
+          resume_stock_after?: Json | null
+          resume_stock_before?: Json | null
+          resumed_at?: string | null
+          variant_sku?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forpromotional_suspension_offers_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_suspension_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forpromotional_suspension_offers_recovery_id_fkey"
+            columns: ["recovery_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_suspension_recoveries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forpromotional_suspension_products: {
+        Row: {
+          batch_id: string
+          cache_after: Json | null
+          cache_resumed: Json | null
+          product_id: string
+          status_after: Json | null
+          status_before: Json | null
+          status_id: string | null
+          status_resumed: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id: string
+          cache_after?: Json | null
+          cache_resumed?: Json | null
+          product_id: string
+          status_after?: Json | null
+          status_before?: Json | null
+          status_id?: string | null
+          status_resumed?: Json | null
+        }
+        Update: {
+          batch_id?: string
+          cache_after?: Json | null
+          cache_resumed?: Json | null
+          product_id?: string
+          status_after?: Json | null
+          status_before?: Json | null
+          status_id?: string | null
+          status_resumed?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forpromotional_suspension_products_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_suspension_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forpromotional_suspension_recoveries: {
+        Row: {
+          actor_id: string
+          batch_id: string
+          candidate_id: string
+          created_at: string
+          evidence_ref: string
+          evidence_valid_until: string
+          id: string
+          new_generation_id: string
+          new_release_id: string
+          offer_ids: string[]
+          old_release_id: string
+          reason: string
+          source_sha256: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          batch_id: string
+          candidate_id: string
+          created_at?: string
+          evidence_ref: string
+          evidence_valid_until: string
+          id?: string
+          new_generation_id: string
+          new_release_id: string
+          offer_ids: string[]
+          old_release_id: string
+          reason: string
+          source_sha256: string
+        }
+        Update: {
+          actor_id?: string
+          batch_id?: string
+          candidate_id?: string
+          created_at?: string
+          evidence_ref?: string
+          evidence_valid_until?: string
+          id?: string
+          new_generation_id?: string
+          new_release_id?: string
+          offer_ids?: string[]
+          old_release_id?: string
+          reason?: string
+          source_sha256?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forpromotional_suspension_recoveries_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_suspension_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forpromotional_suspension_recoveries_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_atomic_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forpromotional_suspension_recovery_products: {
+        Row: {
+          cache_after: Json | null
+          cache_before: Json | null
+          product_id: string
+          recovery_id: string
+          status_after: Json | null
+          status_before: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          cache_after?: Json | null
+          cache_before?: Json | null
+          product_id: string
+          recovery_id: string
+          status_after?: Json | null
+          status_before?: Json | null
+        }
+        Update: {
+          cache_after?: Json | null
+          cache_before?: Json | null
+          product_id?: string
+          recovery_id?: string
+          status_after?: Json | null
+          status_before?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forpromotional_suspension_recovery_products_recovery_id_fkey"
+            columns: ["recovery_id"]
+            isOneToOne: false
+            referencedRelation: "forpromotional_suspension_recoveries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       g4_activation_original_functions_v1: {
         Row: {
           created_at: string
@@ -8037,6 +8361,20 @@ export type Database = {
         Args: { p_value: Json }
         Returns: number
       }
+      pe_forpromotional_apply_suspension_v1: {
+        Args: {
+          p_actor: string
+          p_candidate: string
+          p_evidence_ref: string
+          p_expected_offers: number
+          p_expected_products: number
+          p_reason: string
+          p_scope_sha256: string
+          p_source_sha256: string
+          p_valid_until: string
+        }
+        Returns: Json
+      }
       pe_forpromotional_assert_candidate_v3: {
         Args: { p_candidate_id: string }
         Returns: undefined
@@ -8213,10 +8551,31 @@ export type Database = {
         Args: { p_record: Json }
         Returns: Json
       }
+      pe_forpromotional_resume_suspension_v1: {
+        Args: {
+          p_actor: string
+          p_batch: string
+          p_evidence_ref: string
+          p_offer_ids: string[]
+          p_reason: string
+          p_recovery_candidate: string
+          p_source_sha256: string
+          p_valid_until: string
+        }
+        Returns: Json
+      }
       pe_forpromotional_sha256_v3: { Args: { p_text: string }; Returns: string }
       pe_forpromotional_source_table_state_v1: {
         Args: { p_table: unknown }
         Returns: Json
+      }
+      pe_forpromotional_suspension_cache_hash_v1: {
+        Args: { p_generation: string }
+        Returns: string
+      }
+      pe_forpromotional_suspension_lock_v1: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       pe_forpromotional_variant_hash_v3: {
         Args: { p_key: string; p_records: Json }

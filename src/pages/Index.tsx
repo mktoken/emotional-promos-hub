@@ -244,17 +244,19 @@ export default function Index() {
       </footer>
 
       {/* Botón Flotante WhatsApp */}
-      <a
-        href="https://wa.me/5215530311686"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-6 right-6 z-50 bg-[#25D366] text-white p-4 rounded-full shadow-[0_10px_25px_rgba(37,211,102,0.5)] hover:scale-110 active:scale-95 transition-all flex items-center justify-center"
-      >
-        <MessageCircle size={32} />
-      </a>
+      {currentView !== "landing" && (
+        <a
+          href="https://wa.me/5215530311686"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="fixed bottom-6 right-6 z-50 bg-[#25D366] text-white p-4 rounded-full shadow-[0_10px_25px_rgba(37,211,102,0.5)] hover:scale-110 active:scale-95 transition-all flex items-center justify-center"
+        >
+          <MessageCircle size={32} />
+        </a>
+      )}
 
       {/* Asistente virtual */}
-      {currentView !== "brief" && <AssistantWidget />}
+      {currentView !== "landing" && currentView !== "brief" && <AssistantWidget />}
     </div>
   );
 }

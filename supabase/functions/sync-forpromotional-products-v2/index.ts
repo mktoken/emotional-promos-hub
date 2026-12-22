@@ -6,18 +6,14 @@
 // - no expone tokens, payloads completos, costos, URLs ni proveedor en la respuesta.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { stageForPromotionalShadowPage } from "../_shared/forpromotional-shadow-batch.ts";
 import { loadForPromotionalSourcePage } from "../_shared/forpromotional-source-page.ts";
 import { captureForPromotionalInBatches } from "../_shared/forpromotional-source-batches.ts";
 import { resolveForPromotionalApiCost } from "../_shared/forpromotional-api-cost.ts";
 import {
   buildForPromotionalSnapshot,
-  buildForPromotionalVariantEvidence,
-  forPromotionalStockBucket,
-  validateForPromotionalPreparedValues,
   validateForPromotionalVariantEvidence,
-  normalizeForPromotionalKeyPart,
   reconcileForPromotionalItems,
-  validateForPromotionalOfferIdentity,
 } from "../_shared/forpromotional-reconciliation.ts";
 
 const corsHeaders = {
@@ -103,10 +99,6 @@ function pickPrice(
   p: Record<string, unknown>,
 ): ReturnType<typeof resolveForPromotionalApiCost> {
   return resolveForPromotionalApiCost(p);
-}
-
-function stockBucket(qty: number): "disponible" | "bajo" | "agotado" {
-  return forPromotionalStockBucket(qty);
 }
 
 function locateProductList(data: unknown): { list: unknown[]; topLevelKeys: string[] } {
@@ -217,54 +209,59 @@ Deno.serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    // Validación de columnas esperadas
-    stage = "schema_check";
-    const tableNames = Object.keys(EXPECTED_COLUMNS);
-    const { data: cols, error: colsErr } = await supabase
-      .from("information_schema.columns" as never)
-      .select("table_name,column_name")
-      .in("table_name", tableNames as never)
-      .eq("table_schema", "public");
+    // The first private page checks the schema. Later pages require an existing
+    // candidate-bound snapshot and each actual query still fails closed on errors.
+    if (mode !== "shadow_write" || offset === 0) {
+      // Validación de columnas esperadas
+      stage = "schema_check";
+      const tableNames = Object.keys(EXPECTED_COLUMNS);
+      const { data: cols, error: colsErr } = await supabase
+        .from("information_schema.columns" as never)
+        .select("table_name,column_name")
+        .in("table_name", tableNames as never)
+        .eq("table_schema", "public");
 
-    // information_schema no es accesible directamente vía PostgREST — usar RPC alternativa con select directo.
-    // Hacemos un check ligero: SELECT 0 row de cada tabla con las columnas esperadas.
-    if (colsErr) {
-      // Fallback: probar acceso real seleccionando columnas esperadas (limit 0).
-      for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
-        const { error: probeErr } = await supabase
-          .from(table)
-          .select(columns.join(","))
-          .limit(0);
-        if (probeErr) {
-          return jsonResponse(500, {
-            ok: false,
-            stage,
-            error_message: `Esquema inesperado en tabla ${table}: ${probeErr.message}`,
-          });
+      // information_schema no es accesible directamente vía PostgREST — usar RPC alternativa con select directo.
+      // Hacemos un check ligero: SELECT 0 row de cada tabla con las columnas esperadas.
+      if (colsErr) {
+        // Fallback: probar acceso real seleccionando columnas esperadas (limit 0).
+        for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
+          const { error: probeErr } = await supabase
+            .from(table)
+            .select(columns.join(","))
+            .limit(0);
+          if (probeErr) {
+            return jsonResponse(500, {
+              ok: false,
+              stage,
+              error_message: `Esquema inesperado en tabla ${table}: ${probeErr.message}`,
+            });
+          }
+        }
+      } else if (Array.isArray(cols)) {
+        const present: Record<string, Set<string>> = {};
+        for (const r of cols as Array<{ table_name: string; column_name: string }>) {
+          if (!present[r.table_name]) present[r.table_name] = new Set();
+          present[r.table_name].add(r.column_name);
+        }
+        for (const [table, expected] of Object.entries(EXPECTED_COLUMNS)) {
+          const have = present[table];
+          if (!have) {
+            return jsonResponse(500, {
+              ok: false, stage,
+              error_message: `Tabla ausente: ${table}`,
+            });
+          }
+          const missing = expected.filter((c) => !have.has(c));
+          if (missing.length > 0) {
+            return jsonResponse(500, {
+              ok: false, stage,
+              error_message: `Columnas faltantes en ${table}: ${missing.join(",")}`,
+            });
+          }
         }
       }
-    } else if (Array.isArray(cols)) {
-      const present: Record<string, Set<string>> = {};
-      for (const r of cols as Array<{ table_name: string; column_name: string }>) {
-        if (!present[r.table_name]) present[r.table_name] = new Set();
-        present[r.table_name].add(r.column_name);
-      }
-      for (const [table, expected] of Object.entries(EXPECTED_COLUMNS)) {
-        const have = present[table];
-        if (!have) {
-          return jsonResponse(500, {
-            ok: false, stage,
-            error_message: `Tabla ausente: ${table}`,
-          });
-        }
-        const missing = expected.filter((c) => !have.has(c));
-        if (missing.length > 0) {
-          return jsonResponse(500, {
-            ok: false, stage,
-            error_message: `Columnas faltantes en ${table}: ${missing.join(",")}`,
-          });
-        }
-      }
+
     }
 
     // Resolver proveedor
@@ -479,7 +476,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (mode === "shadow_write") {
+    if (mode === "shadow_write" && candidateId) {
       stage = "shadow_candidate";
       if (reconciled.invalidRecords > 0 || uniqueVariants === 0 || offset >= uniqueVariants
           || reconciled.variants.some((variant) => variant.invalidReason || variant.conflictFields.length
@@ -510,283 +507,13 @@ Deno.serve(async (req) => {
           next_offset: hasMore ? nextOffset : null, has_more: hasMore, already_complete: true,
         });
       }
-      const snapshotBinding = {
-        fingerprint_version: snapshot.fingerprintVersion,
-        source_fingerprint: sourceFingerprint,
-      };
-      let staged = 0;
-      let privateStaged = 0;
-      let exceptions = 0;
-      const exceptionReasons = new Map<string, number>();
-
-      const recordException = async (
-        providerSku: string,
-        variantKey: string,
-        reason: string,
-        details: Record<string, unknown>,
-      ) => {
-        exceptions++;
-        exceptionReasons.set(reason, (exceptionReasons.get(reason) ?? 0) + 1);
-        const { error } = await supabase
-          .from("forpromotional_atomic_exceptions")
-          .upsert({
-            candidate_id: candidateId,
-            ...snapshotBinding,
-            provider_sku: providerSku,
-            variant_key: variantKey,
-            reason,
-            details,
-          }, { onConflict: "candidate_id,provider_sku,variant_key,reason" });
-        if (error) throw new Error(`shadow exception write: ${error.message}`);
-      };
-
-      const upsertVariant = async (row: Record<string, unknown>) => {
-        const { error } = await supabase
-          .from("forpromotional_atomic_variant_shadow")
-          .upsert(row, { onConflict: "candidate_id,variant_key" });
-        if (error) throw new Error(`variant shadow write: ${error.message}`);
-        privateStaged++;
-      };
-
-      if (reconciled.invalidRecords > 0 && offset === 0) {
-        await recordException("<missing>", "<invalid>", "invalid_api_item", {
-          records: reconciled.invalidRecords,
-        });
-      }
-
       stage = "shadow_stage";
-      for (const variant of slice) {
-        const p = variant.item;
-        const providerSku = variant.providerSku;
-        const variantSku = variant.variantSku;
-        let publicationState = "api_only";
-        let offerId: string | null = null;
-        let scaleId: string | null = null;
-        let stockId: string | null = null;
-        let productId: string | null = null;
-
-        const variantRow = () => ({
-          candidate_id: candidateId,
-          ...snapshotBinding,
-          variant_key: variant.variantKey,
-          provider_sku: providerSku,
-          variant_sku: variantSku,
-          categories: variant.categories,
-          subcategories: variant.subcategories,
-          api_occurrences: variant.apiOccurrences,
-          unit_cost: variant.unitCost,
-          stock_qty: variant.stockQty,
-          stock_status: variant.stockQty === null ? null : stockBucket(variant.stockQty),
-          commercial_mode: variant.commercialMode,
-          source_field: variant.costSource,
-          publication_state: publicationState,
-          offer_id: offerId,
-          scale_id: scaleId,
-          stock_id: stockId,
-          product_id: productId,
-          control_data: {
-            variant_evidence: buildForPromotionalVariantEvidence(variant),
-            precio: p["precio"] ?? null,
-            precio_desc: p["precio_desc"] ?? null,
-            opc_promo: p["opc_promo"] ?? null,
-            opc_unico: p["opc_unico"] ?? null,
-            desc_promo: p["desc_promo"] ?? null,
-            categories: variant.categories,
-            subcategories: variant.subcategories,
-            conflict_fields: variant.conflictFields,
-          },
-          api_seen_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+      const { staged, privateStaged, exceptions, exceptionReasons } =
+        await stageForPromotionalShadowPage({
+          db: supabase, variants: slice, candidateId, providerId: proveedor_id,
+          baseGenerationId: candidateBaseGenerationId,
+          fingerprintVersion: snapshot.fingerprintVersion, fingerprint: sourceFingerprint,
         });
-
-        if (variant.conflictFields.length > 0) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "duplicate_variant_conflict", {
-            fields: variant.conflictFields,
-            occurrences: variant.apiOccurrences,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-        if (variant.invalidReason || variant.unitCost === null || variant.unitCost <= 0
-            || variant.stockQty === null
-            || variant.costSource !== "forpromotional.api.precio_desc") {
-          publicationState = "invalid";
-          await recordException(providerSku, variantSku, variant.invalidReason || "invalid_api_cost_or_stock", {
-            source: variant.costSource,
-            commercial_mode: variant.commercialMode,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-
-        const { data: rawRows, error: rawError } = await supabase
-          .from("provider_raw_products")
-          .select("id,provider_sku")
-          .eq("proveedor_id", proveedor_id)
-          .eq("provider_sku", providerSku)
-          .limit(2);
-        if (rawError) throw new Error(`shadow raw lookup: ${rawError.message}`);
-        if ((rawRows ?? []).length > 1) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "raw_product_not_unique", {
-            matches: (rawRows ?? []).length,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-        if ((rawRows ?? []).length === 0) {
-          await upsertVariant(variantRow());
-          continue;
-        }
-
-        const tallaNorm = normalizeForPromotionalKeyPart(p["talla"]);
-        const { data: offerRows, error: offerError } = await supabase
-          .from("producto_proveedor_ofertas")
-          .select("id,activo,variant_sku,color_nombre,modelo,talla")
-          .eq("provider_raw_product_id", rawRows![0].id)
-          .eq("proveedor_id", proveedor_id)
-          .eq("variant_sku", variantSku)
-          .eq("color_code", "")
-          .eq("talla", tallaNorm)
-          .limit(3);
-        if (offerError) throw new Error(`shadow offer lookup: ${offerError.message}`);
-        if ((offerRows ?? []).length > 1) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "active_offer_not_unique", {
-            matches: (offerRows ?? []).length,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-        if ((offerRows ?? []).length === 0) {
-          await upsertVariant(variantRow());
-          continue;
-        }
-
-        offerId = offerRows![0].id as string;
-        const identityMismatch = validateForPromotionalOfferIdentity(
-          variant,
-          rawRows![0].provider_sku,
-          offerRows![0],
-        );
-        if (identityMismatch.length > 0) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "offer_variant_identity_mismatch", {
-            fields: identityMismatch,
-            offer_id: offerId,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-
-        const { data: scaleRows, error: scaleError } = await supabase
-          .from("producto_precio_escalas")
-          .select("id,min_qty,max_qty")
-          .eq("oferta_id", offerId)
-          .eq("proveedor_id", proveedor_id)
-          .limit(2);
-        if (scaleError) throw new Error(`shadow scale lookup: ${scaleError.message}`);
-        if ((scaleRows ?? []).length === 1) scaleId = scaleRows![0].id as string;
-
-        const { data: stockRows, error: stockError } = await supabase
-          .from("producto_proveedor_stock")
-          .select("id")
-          .eq("oferta_id", offerId)
-          .eq("proveedor_id", proveedor_id)
-          .limit(2);
-        if (stockError) throw new Error(`shadow stock lookup: ${stockError.message}`);
-        if ((stockRows ?? []).length === 1) stockId = stockRows![0].id as string;
-
-        const { data: mapRows, error: mapError } = await supabase
-          .from("producto_b2b_oferta_map")
-          .select("producto_b2b_id,provider_code")
-          .eq("oferta_id", offerId)
-          .eq("provider_code", PROVIDER_CODE)
-          .limit(3);
-        if (mapError) throw new Error(`shadow mapping lookup: ${mapError.message}`);
-        if ((mapRows ?? []).length === 0) {
-          publicationState = "unpublished";
-          await upsertVariant(variantRow());
-          continue;
-        }
-        if ((mapRows ?? []).length !== 1) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "public_mapping_not_unique", {
-            matches: (mapRows ?? []).length,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-        productId = mapRows![0].producto_b2b_id as string;
-        if (offerRows![0].activo !== true
-            || (scaleRows ?? []).length !== 1
-            || Number(scaleRows![0].min_qty) < 1
-            || scaleRows![0].max_qty !== null
-            || (stockRows ?? []).length !== 1) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "public_offer_not_atomic_compatible", {
-            offer_active: offerRows![0].activo === true,
-            scale_matches: (scaleRows ?? []).length,
-            stock_matches: (stockRows ?? []).length,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-
-        const { data: baseRows, error: baseError } = await supabase
-          .from("catalog_price_cache_v2_shadow")
-          .select("product_id")
-          .eq("generation_id", candidateBaseGenerationId)
-          .eq("product_id", productId)
-          .limit(2);
-        if (baseError) throw new Error(`candidate base lookup: ${baseError.message}`);
-        if ((baseRows ?? []).length !== 1) {
-          publicationState = "ambiguous";
-          await recordException(providerSku, variantSku, "public_product_not_in_base_generation", {
-            matches: (baseRows ?? []).length,
-          });
-          await upsertVariant(variantRow());
-          continue;
-        }
-
-        publicationState = "publishable";
-        const preparedCost = {
-            candidate_id: candidateId,
-            ...snapshotBinding,
-            offer_id: offerId,
-            scale_id: scaleRows![0].id,
-            stock_id: stockRows![0].id,
-            product_id: productId,
-            provider_sku: providerSku,
-            variant_sku: variantSku,
-            unit_cost: variant.unitCost,
-            currency: "MXN",
-            source_field: variant.costSource,
-            factor: 1,
-            supplier_moq: scaleRows![0].min_qty,
-            stock_qty: variant.stockQty,
-            stock_status: stockBucket(variant.stockQty),
-            commercial_mode: variant.commercialMode,
-            control_data: {
-              precio: p["precio"] ?? null,
-              precio_desc: p["precio_desc"] ?? null,
-              opc_promo: p["opc_promo"] ?? null,
-              opc_unico: p["opc_unico"] ?? null,
-              desc_promo: p["desc_promo"] ?? null,
-            },
-            api_seen_at: new Date().toISOString(),
-        };
-        if (validateForPromotionalPreparedValues(variant, preparedCost).length > 0) {
-          throw new Error("El costo preparado no corresponde a la variante");
-        }
-        await upsertVariant(variantRow());
-        const { error: stageError } = await supabase
-          .from("forpromotional_atomic_cost_shadow")
-          .upsert(preparedCost, { onConflict: "candidate_id,offer_id" });
-        if (stageError) throw new Error(`shadow cost write: ${stageError.message}`);
-        staged++;
-      }
 
       if (!hasMore) {
         const completion = await supabase.rpc("pe_forpromotional_complete_source_v1", {
@@ -811,7 +538,7 @@ Deno.serve(async (req) => {
         staged,
         private_staged: privateStaged,
         exceptions,
-        exception_reasons: Object.fromEntries(exceptionReasons),
+        exception_reasons: exceptionReasons,
         next_offset: hasMore ? nextOffset : null,
         has_more: hasMore,
         public_writes: 0,

@@ -7,8 +7,8 @@ const lidPair = withLid + /\s*(?:y|e|;)\s*/iu.source + withLid;
 const dimensionsValue = "(?:" + lidPair + "|" + withLid + "|" + dimension + "(?!\\s*\\.?\\s*\\((?:sin|con)\\s+tapa\\)))";
 const packagingContext = /\b(?:cajas?|empaques?|embalajes?|paquetes?|bultos?|packaging|impresi[oó]n|personalizaci[oó]n)\b/iu;
 
-// Normalize spacing from supplier descriptions before reading explicit labels.
-function normalizeDescription(value: string): string {
+// Decode the supported supplier entities as plain text for display and parsing.
+export function normalizePublicProductDescription(value: string): string {
   return value.replace(/&(?:nbsp|#160|#x0*a0);/giu, " ")
     .replace(/&Oslash;/giu, "Ø")
     .replace(/&times;/giu, "×")
@@ -44,7 +44,7 @@ export function publicProductSpecifications(value: unknown): PublicProductSpecif
   const raw = data.especificaciones_publicas;
   const specs = raw && typeof raw === "object" && !Array.isArray(raw)
     ? raw as Record<string, unknown> : {};
-  const description = typeof data.descripcion === "string" ? normalizeDescription(data.descripcion) : "";
+  const description = typeof data.descripcion === "string" ? normalizePublicProductDescription(data.descripcion) : "";
   const labels = [
     ["capacidad", "Capacidad", "capacidad(?:\\s+(?:del\\s+producto|del\\s+art[ií]culo))?", capacityValue],
     ["medidas", "Medidas", "(?:medidas|dimensiones)(?:\\s+(?:del\\s+producto|del\\s+art[ií]culo))?", dimensionsValue],

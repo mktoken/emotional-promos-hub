@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publicProductSpecifications } from "./public-product-specifications";
+import { normalizePublicProductDescription, publicProductSpecifications } from "./public-product-specifications";
 import { cdoColorName } from "../../supabase/functions/_shared/cdo-color-name";
 
 describe("catalog product specifications", () => {
@@ -89,5 +89,18 @@ describe("supplier description formats", () => {
     expect(publicProductSpecifications({ descripcion: "Caja: 24 piezas. Medidas: Ø 7 x 24,5 cm." })).toEqual([]);
     expect(publicProductSpecifications({ descripcion: "Medidas del producto: Ø 7 x 24,5 cm. Caja: 24 piezas." }))
       .toEqual([{ label: "Medidas", value: "Ø 7 x 24,5 cm" }]);
+  });
+});
+
+describe("public description text", () => {
+  it("renders supplier spaces and supported measurement symbols as plain text", () => {
+    expect(normalizePublicProductDescription("Medidas:&nbsp;&Oslash; 6,5 x 21,5 cm. y&#160;Ø 6,5 &times; 25 cm."))
+      .toBe("Medidas: Ø 6,5 x 21,5 cm. y Ø 6,5 × 25 cm.");
+    expect(normalizePublicProductDescription("A&#xA0;B\u00a0C\nD")).toBe("A B C\nD");
+  });
+
+  it("leaves markup as text", () => {
+    expect(normalizePublicProductDescription("<b>Botella</b>&nbsp;600 ml"))
+      .toBe("<b>Botella</b> 600 ml");
   });
 });

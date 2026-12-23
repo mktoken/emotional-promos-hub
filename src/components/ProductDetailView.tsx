@@ -1,4 +1,4 @@
-import { publicProductSpecifications } from "@/lib/public-product-specifications";
+import { normalizePublicProductDescription, publicProductSpecifications } from "@/lib/public-product-specifications";
 import { useState, useEffect, useRef } from "react";
 import {
   ChevronLeft,
@@ -893,7 +893,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
               <h1 className="text-3xl sm:text-5xl font-extrabold text-foreground mb-4 tracking-tight">{productName}</h1>
 
               {productDesc ? (
-                <p className="text-muted-foreground text-base sm:text-lg leading-relaxed mb-6">{productDesc}</p>
+                <p className="text-muted-foreground text-base sm:text-lg leading-relaxed mb-6">{normalizePublicProductDescription(productDesc)}</p>
               ) : null}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

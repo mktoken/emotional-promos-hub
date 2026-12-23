@@ -61,8 +61,12 @@ describe("contrato estático del frontend de solicitud de cotización", () => {
     expect(quoteView).toContain('"Total por confirmar"');
   });
 
-  it("oculta el asistente solo en brief y lo conserva fuera de Route B", () => {
-    expect(index).toContain('{currentView !== "brief" && <AssistantWidget />}');
+  it("oculta el asistente en portada y brief y conserva el acceso contextual", () => {
+    const assistantCondition = index.match(/\{([^{}]*?)\s*&&\s*<AssistantWidget\s*\/>\}/)?.[1] ?? "";
+    const conditions = assistantCondition.split(/\s*&&\s*/);
+    expect(conditions).toEqual(expect.arrayContaining(['currentView !== "landing"', 'currentView !== "brief"']));
+    expect(conditions).not.toContain('currentView !== "catalog"');
+    expect(conditions).not.toContain('currentView !== "pdp"');
     expect(index).toContain('{currentView === "brief" && <ProjectBriefView onBack={() => setView("landing")} />}');
     expect(index).toContain('const viewParam = searchParams.get("view");');
     expect(index).toContain("<AssistantWidget />");

@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { rpcMock, priceMock, fromMock } = vi.hoisted(() => ({
+const { rpcMock, priceMock, fromMock, selectMock, eqMock, maybeSingleMock } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   priceMock: vi.fn(),
   fromMock: vi.fn(),
+  selectMock: vi.fn(),
+  eqMock: vi.fn(),
+  maybeSingleMock: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -79,6 +82,13 @@ describe("ProductDetailView PDP simplificada", () => {
     rpcMock.mockReset();
     priceMock.mockReset();
     fromMock.mockReset();
+    selectMock.mockReset();
+    eqMock.mockReset();
+    maybeSingleMock.mockReset();
+    fromMock.mockReturnValue({ select: selectMock });
+    selectMock.mockReturnValue({ eq: eqMock });
+    eqMock.mockReturnValue({ maybeSingle: maybeSingleMock });
+    maybeSingleMock.mockResolvedValue({ data: null, error: null });
     rpcMock.mockResolvedValue({ data: [modelRow], error: null });
     priceMock.mockImplementation((_productId: string, quantity: number) =>
       Promise.resolve({ ...pricedQuote, requestedQuantity: quantity }),
@@ -98,6 +108,9 @@ describe("ProductDetailView PDP simplificada", () => {
 
     await waitFor(() => expect(screen.getByText("MANGA")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText("Cantidad mínima: 50 piezas")).toBeInTheDocument());
+    expect(fromMock).toHaveBeenCalledWith("productos_publicos");
+    expect(selectMock).toHaveBeenCalledWith("id,datos_generales");
+    expect(eqMock).toHaveBeenCalledWith("id", "product-azu");
     expect(screen.getByText("SKU: manga-azu")).toBeInTheDocument();
     expect(screen.getAllByText("Stock observado: 120 piezas").length).toBeGreaterThan(0);
 
@@ -107,6 +120,7 @@ describe("ProductDetailView PDP simplificada", () => {
 
     fireEvent.change(screen.getByRole("combobox", { name: "Color o variante" }), { target: { value: "1" } });
     await waitFor(() => expect(priceMock).toHaveBeenCalledWith("product-rojo", 250));
+    expect(eqMock).toHaveBeenCalledWith("id", "product-rojo");
     fireEvent.click(screen.getByRole("button", { name: /Con mi logo/ }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());

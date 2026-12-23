@@ -50,3 +50,44 @@ describe("explicit specifications in the public description", () => {
       .toEqual([{ label: "Capacidad", value: "18 litros" }, { label: "Medidas", value: "43,5 x 30 cm" }]);
   });
 });
+
+describe("supplier description formats", () => {
+  it("reads diameter and labels without a space after punctuation", () => {
+    expect(publicProductSpecifications({
+      descripcion: "Botella con anillo de silicona de diferentes colores.Medidas: Ø 7 x 24,5 cm. Capacidad: 750 ml.",
+    })).toEqual([
+      { label: "Capacidad", value: "750 ml" },
+      { label: "Medidas", value: "Ø 7 x 24,5 cm" },
+    ]);
+  });
+
+  it("keeps both dimensions with and without the lid", () => {
+    expect(publicProductSpecifications({
+      descripcion: "Botella de plástico. Medidas:&nbsp;Ø 6,5 x 21,5 cm. (sin tapa) y&nbsp; Ø 6,5 x 25 cm. (con tapa) Capacidad: 600 ml.",
+    })).toEqual([
+      { label: "Capacidad", value: "600 ml" },
+      { label: "Medidas", value: "Ø 6,5 x 21,5 cm. (sin tapa) y Ø 6,5 x 25 cm. (con tapa)" },
+    ]);
+  });
+
+  it("normalizes common encoded spaces and diameter symbols", () => {
+    expect(publicProductSpecifications({
+      descripcion: "Medidas:&#160;&Oslash; 7 &times; 24,5 cm. Capacidad:&#xA0;750 ml.",
+    })).toEqual([
+      { label: "Capacidad", value: "750 ml" },
+      { label: "Medidas", value: "Ø 7 × 24,5 cm" },
+    ]);
+  });
+
+  it("leaves absent specifications absent", () => {
+    expect(publicProductSpecifications({ descripcion: "Cilindro de plástico con tapa, manga y cordón." })).toEqual([]);
+    expect(publicProductSpecifications({ descripcion: "Termo con doble pared y boquilla de seguridad." })).toEqual([]);
+  });
+
+  it("continues to reject conflicting dimensions and packaging values", () => {
+    expect(publicProductSpecifications({ descripcion: "Medidas: 6 x 8 cm. Medidas: 7 x 9 cm." })).toEqual([]);
+    expect(publicProductSpecifications({ descripcion: "Caja: 24 piezas. Medidas: Ø 7 x 24,5 cm." })).toEqual([]);
+    expect(publicProductSpecifications({ descripcion: "Medidas del producto: Ø 7 x 24,5 cm. Caja: 24 piezas." }))
+      .toEqual([{ label: "Medidas", value: "Ø 7 x 24,5 cm" }]);
+  });
+});

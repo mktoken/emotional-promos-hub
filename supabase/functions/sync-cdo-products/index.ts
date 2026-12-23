@@ -5,6 +5,7 @@
 // - vínculo a productos_b2b: siempre null.
 // - no expone tokens ni payloads completos al frontend.
 
+import { cdoColorName } from "../_shared/cdo-color-name.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -497,8 +498,8 @@ Deno.serve(async (req) => {
         for (const variant of variantList) {
           const variantSku = buildVariantSku(p, variant);
           const colorNombre = variant
-            ? cleanText(variant["color"] ?? variant["color_name"])
-            : cleanText(p["color"]);
+            ? cdoColorName(variant["color"], variant["color_name"])
+            : cdoColorName(p["color"], p["color_name"]);
           const colorCode = variant
             ? (cleanText(variant["color_code"] ?? variant["id"]) ?? "")
             : "";

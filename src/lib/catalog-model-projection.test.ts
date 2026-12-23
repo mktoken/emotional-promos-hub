@@ -9,6 +9,8 @@ import {
   projectionImageUrls,
   projectionImageUrlsByRole,
   approvedProjectionImageUrls,
+  authorizedG4VariantImageUrls,
+  resolveCatalogCardPublicNames,
   findProjectedVariantIndex,
 } from "@/lib/catalog-model-projection";
 
@@ -176,6 +178,65 @@ describe("model-level catalog projection adapter", () => {
       { role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "PUBLIC_READY", url: "https://example.test/runtime.webp" },
       { role: "MASTER", status: "PUBLIC_READY", url: "https://example.test/master.webp" },
     ], ["MODEL_MASTER", "MASTER"])).toEqual(["https://example.test/master.webp"]);
+  });
+
+  it("uses the authorized G4 photo for the selected variant", () => {
+    const photo = { role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "UNVERIFIED",
+      url: "https://g4mexico.com.mx/imagenesg4/principal/lib-ski-vec_zoom.jpg" };
+    const card = modelProjectionToCatalogCard({
+      result_grain: "MODEL_RESULT", model_key: "G4_PROVIDER_LIB_SKI",
+      default_producto_b2b_id: "green", selected_variant_sku: "lib-ski-vec",
+      variants: [
+        { producto_b2b_id: "white", sku: "lib-ski-bla", image: {
+          role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "UNVERIFIED",
+          url: "https://g4mexico.com.mx/imagenesg4/principal/lib-ski-bla_zoom.jpg",
+        } },
+        { producto_b2b_id: "green", sku: "lib-ski-vec", image: photo,
+          card_price: { status: "priced", amount_mxn: 61.19 }, minimum_quantity: 17 },
+      ],
+    });
+    expect(card).toMatchObject({ id: "green", imagenes: [photo.url],
+      precio_desde_mxn: 61.19, minimum_quantity: 17 });
+  });
+
+  it("limits the new fallback to HTTPS photos on the official G4 host", () => {
+    const source = (url: string) => ({ role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "UNVERIFIED", url });
+    expect(authorizedG4VariantImageUrls([
+      source("https://www.g4mexico.com.mx/photo.jpg"),
+      source("https://g4mexico.com.mx.evil.test/photo.jpg"),
+      source("https://g4mexico.com.mx@evil.test/photo.jpg"),
+      source("http://g4mexico.com.mx/photo.jpg"),
+      source("https://other.test/photo.jpg"),
+      { role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "NOT_READY", url: "https://g4mexico.com.mx/no.jpg" },
+    ])).toEqual(["https://www.g4mexico.com.mx/photo.jpg"]);
+  });
+
+  it("does not borrow a sibling's authorized G4 photo", () => {
+    const card = modelProjectionToCatalogCard({
+      result_grain: "MODEL_RESULT", model_key: "model", default_producto_b2b_id: "green",
+      selected_variant_sku: "green", variants: [
+        { producto_b2b_id: "green", sku: "green", image: { role: "VARIANT_MASTER", status: "NOT_READY" } },
+        { producto_b2b_id: "white", sku: "white", image: {
+          role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "UNVERIFIED", url: "https://g4mexico.com.mx/white.jpg",
+        } },
+      ],
+    });
+    expect(card?.imagenes).toEqual([]);
+  });
+
+  it("resolves technical names from the same public product only", () => {
+    const card = modelProjectionToCatalogCard({
+      result_grain: "MODEL_RESULT", model_key: "G4_PROVIDER_LIB_SKI",
+      canonical_model_name: "G4 provider model lib-ski", default_producto_b2b_id: "green",
+      selected_variant_sku: "lib-ski-vec",
+    })!;
+    expect(resolveCatalogCardPublicNames([card], [
+      { id: "white", datos_generales: { nombre: "Otro producto" } },
+      { id: "green", datos_generales: { nombre: "Libreta Skin" } },
+    ])[0].nombre).toBe("Libreta Skin");
+    expect(resolveCatalogCardPublicNames([card], [
+      { id: "white", datos_generales: { nombre: "Otro producto" } },
+    ])[0]).toEqual(card);
   });
 
   it("preserves the standalone product runtime fallback", () => {

@@ -1,4 +1,5 @@
 import { normalizeProductImages } from "@/lib/product-images";
+import { normalizeProductCommercialName, resolveProjectedCommercialName } from "@/lib/product-variant-label";
 
 export interface CatalogModelProjectionVariant {
   producto_b2b_id?: string | null;
@@ -154,6 +155,31 @@ export const approvedProjectionImageUrls = (
   return [...new Set(collect(image))];
 };
 
+/**
+ * G4 supplier photos are authorized for this catalog by the owner.
+ * Only use the exact variant's runtime alternative on G4's official host.
+ * The source remains marked unverified in the registry.
+ */
+export const authorizedG4VariantImageUrls = (image: unknown): string[] => {
+  const collect = (source: unknown): string[] => {
+    if (Array.isArray(source)) return source.flatMap(collect);
+    const record = asRecord(source);
+    if (!record) return [];
+    if (Array.isArray(record.ordered_sources)) return record.ordered_sources.flatMap(collect);
+    if (record.role !== "PUBLIC_RUNTIME_ALTERNATIVE" || record.status !== "UNVERIFIED") return [];
+    return normalizeProductImages("value" in record ? record.value : record).filter((value) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+          (url.hostname === "g4mexico.com.mx" || url.hostname === "www.g4mexico.com.mx");
+      } catch {
+        return false;
+      }
+    });
+  };
+  return [...new Set(collect(image))];
+};
+
 export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): CatalogModelCard | null => {
   const modelKey = asText(row.model_key);
   const id = asText(row.default_producto_b2b_id) || asText(row.result_id);
@@ -172,6 +198,7 @@ export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): Ca
   const images = selectedVariant
     ? [
         ...approvedProjectionImageUrls(selectedVariant.image, ["VARIANT_MASTER"]),
+        ...authorizedG4VariantImageUrls(selectedVariant.image),
         ...approvedProjectionImageUrls(row.representative_image, ["MODEL_MASTER", "MASTER"]),
       ]
     : approvedProjectionImageUrls(row.representative_image);
@@ -230,6 +257,28 @@ export const projectionToCatalogCard = (row: CatalogModelProjectionRow): Catalog
     model_key: null,
     eligible_variant_count: 1,
   };
+};
+
+/** Resolve technical model labels with the public record for that card. */
+export const needsCatalogCommercialName = (card: CatalogModelCard): boolean =>
+  Boolean(card.model_key && !normalizeProductCommercialName(card.nombre));
+
+export const resolveCatalogCardPublicNames = (
+  cards: CatalogModelCard[],
+  records: readonly { id: string | null; datos_generales: unknown }[],
+): CatalogModelCard[] => {
+  const publicData = new Map(records.filter((record) => record.id).map(
+    (record) => [record.id, record.datos_generales] as const,
+  ));
+  return cards.map((card) => {
+    if (!needsCatalogCommercialName(card) || !publicData.has(card.id)) return card;
+    return {
+      ...card,
+      nombre: resolveProjectedCommercialName(
+        card.nombre, publicData.get(card.id), [card.model_key, card.sku_base],
+      ) ?? "Producto",
+    };
+  });
 };
 
 /** Select the exact public variant returned by the projection. Never substitute

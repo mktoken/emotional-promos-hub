@@ -1,3 +1,4 @@
+import { publicProductSpecifications } from "@/lib/public-product-specifications";
 import { useState, useEffect, useRef } from "react";
 import {
   ChevronLeft,
@@ -74,6 +75,7 @@ interface ProductoB2B {
     agregable_a_propuesta?: boolean;
     stock_status_publico?: string;
     personalizacion_capacidades?: PersonalizationCapabilities;
+    especificaciones_publicas?: unknown;
   } | null;
   variantes: Array<{
     producto_b2b_id?: string;
@@ -303,6 +305,7 @@ const PERSONALIZATION_STATUS_META: Record<string, { label: string; className: st
 
 export default function ProductDetailView({ productId, modelKey, onBack, onAddToQuote }: ProductDetailViewProps) {
   const [product, setProduct] = useState<ProductoB2B | null>(null);
+  const [projectedSpecs, setProjectedSpecs] = useState<{ id: string; value: unknown } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [variantProductIds, setVariantProductIds] = useState<string[]>([]);
@@ -465,6 +468,24 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
   const productClave = (currentColor.claveVariante?.trim() || productBaseClave).trim();
 
   const currentVariantProductId = variantProductIds[selectedColorIndex] ?? product?.id ?? null;
+
+  useEffect(() => {
+    let active = true;
+    setProjectedSpecs(null);
+    if (!modelKey || !currentVariantProductId) return () => { active = false; };
+    supabase.from("productos_publicos").select("id,datos_generales")
+      .eq("id", currentVariantProductId).maybeSingle()
+      .then(({ data, error }) => {
+        if (active && !error && data?.id) setProjectedSpecs({ id: data.id, value: data.datos_generales });
+      });
+    return () => { active = false; };
+  }, [modelKey, currentVariantProductId]);
+
+  const specifications = publicProductSpecifications(
+    modelKey
+      ? (projectedSpecs?.id === currentVariantProductId ? projectedSpecs.value : null)
+      : product?.datos_generales,
+  );
   const currentVariantImages = normalizeProductImages(currentColor.imageCandidates);
   const sameProductImages =
     currentVariantProductId && currentVariantProductId === product?.id
@@ -1141,6 +1162,20 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
                 Sin pago en línea. La propuesta formal será validada por nuestro equipo comercial.
               </p>
             </section>
+
+            {specifications.length > 0 && (
+              <section aria-label="Especificaciones del producto" className="rounded-2xl border border-border bg-card p-4">
+                <h3 className="mb-3 font-bold text-foreground">Especificaciones</h3>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  {specifications.map(({ label, value }) => (
+                    <div key={label}>
+                      <dt className="font-semibold text-foreground">{label}</dt>
+                      <dd className="text-muted-foreground">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
 
             <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
               <div className="bg-card border border-border rounded-2xl p-4">

@@ -142,6 +142,7 @@ function locateProductList(data: unknown): { list: unknown[]; topLevelKeys: stri
 function buildOfertaAtributos(p: Record<string, unknown>) {
   const keys = [
     "composicion","capacidad","peso_unitario","caja_peso",
+    "medida_producto_alto","medida_producto_ancho","profundidad_articulo",
     "alto_caja","ancho_caja","largo_caja","piezas",
     "producto_promocion","producto_nuevo","precio_unico",
     "metodos_impresion","area_impresion","keywords",

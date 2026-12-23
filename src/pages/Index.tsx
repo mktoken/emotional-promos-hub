@@ -35,6 +35,7 @@ export default function Index() {
     viewParam === "catalog" || viewParam === "pdp" || viewParam === "cart" || viewParam === "brief" ? viewParam : "landing";
   const selectedProductId = searchParams.get("product");
   const selectedModelKey = searchParams.get("model");
+  const selectedVariantSku = searchParams.get("variant");
 
   const setView = useCallback(
     (v: ViewType) => {
@@ -86,7 +87,7 @@ export default function Index() {
     setQuoteCart((prev) => prev.filter((item) => item.cartId !== cartId));
   };
 
-  const openProduct = (productId: string, modelKey?: string | null) => {
+  const openProduct = (productId: string, modelKey?: string | null, variantSku?: string | null) => {
     const returnTo = `${window.location.pathname}${window.location.search}`;
     try {
       sessionStorage.setItem(`${SCROLL_KEY_PREFIX}${returnTo}`, String(window.scrollY));
@@ -97,6 +98,7 @@ export default function Index() {
     next.set("view", "pdp");
     next.set("product", productId);
     if (modelKey) next.set("model", modelKey);
+    if (modelKey && variantSku?.trim()) next.set("variant", variantSku.trim());
     next.set("returnTo", returnTo);
     setSearchParams(next);
   };
@@ -194,6 +196,7 @@ export default function Index() {
         <ProductDetailView
           productId={selectedProductId}
           modelKey={selectedModelKey}
+          variantSku={selectedVariantSku}
           onBack={backFromProduct}
           onAddToQuote={addToQuote}
         />

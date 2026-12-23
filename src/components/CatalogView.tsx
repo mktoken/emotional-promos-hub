@@ -37,6 +37,7 @@ interface RpcProduct {
   total_count: number | null;
   model_key: string | null;
   eligible_variant_count: number;
+  selected_variant_sku?: string | null;
 }
 
 interface CategoryOption {
@@ -60,7 +61,7 @@ const SCROLL_KEY_PREFIX = "catalog-scroll:";
 
 interface CatalogViewProps {
   onViewChange: (view: string) => void;
-  onOpenProduct: (productId: string, modelKey?: string | null) => void;
+  onOpenProduct: (productId: string, modelKey?: string | null, variantSku?: string | null) => void;
 }
 
 type RpcCaller = (
@@ -751,7 +752,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                     <div
                       key={prod.id}
                       className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm hover:shadow-md transition-shadow group cursor-pointer"
-                      onClick={() => onOpenProduct(prod.id, prod.model_key)}
+                      onClick={() => onOpenProduct(prod.id, prod.model_key, prod.model_key ? prod.selected_variant_sku : null)}
                     >
                       <div className="aspect-square bg-white relative flex items-center justify-center overflow-hidden">
                         <div className="absolute top-3 left-3 bg-card/90 backdrop-blur px-2 py-1 rounded-md text-[10px] font-bold text-foreground border border-border z-10 max-w-[70%] truncate">

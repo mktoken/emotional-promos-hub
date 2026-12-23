@@ -52,6 +52,7 @@ export interface CatalogModelCard {
   total_count: number | null;
   model_key: string | null;
   eligible_variant_count: number;
+  selected_variant_sku?: string | null;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -180,6 +181,7 @@ export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): Ca
     total_count: asNumber(row.total_count),
     model_key: modelKey,
     eligible_variant_count: eligibleVariantCount,
+    selected_variant_sku: asText(row.selected_variant_sku),
   };
 };
 
@@ -213,3 +215,27 @@ export const projectionToCatalogCard = (row: CatalogModelProjectionRow): Catalog
     eligible_variant_count: 1,
   };
 };
+
+/** Select the exact public variant returned by the projection. Never substitute
+ * another variant when a requested SKU has become unavailable. */
+export function findProjectedVariantIndex(
+  variants: readonly { sku_variante?: string; producto_b2b_id?: string }[],
+  requestedSku?: string | null,
+  defaultSku?: string | null,
+  defaultProductId?: string | null,
+): number {
+  const normalizeSku = (value?: string | null) => value?.trim().toLowerCase() || null;
+  const requested = normalizeSku(requestedSku);
+  const sku = requested ?? normalizeSku(defaultSku);
+  if (sku) {
+    const matches = variants.flatMap((variant, index) =>
+      normalizeSku(variant.sku_variante) === sku ? [index] : [],
+    );
+    if (matches.length) {
+      return matches.find((index) => variants[index].producto_b2b_id === defaultProductId) ?? matches[0];
+    }
+    if (requested) return -1;
+  }
+  const defaultIndex = variants.findIndex((variant) => variant.producto_b2b_id === defaultProductId);
+  return defaultIndex >= 0 ? defaultIndex : variants.length ? 0 : -1;
+}

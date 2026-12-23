@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeProductCommercialName, normalizeProductVariantLabel } from "./product-variant-label";
+import { normalizeProductCommercialName, normalizeProductVariantLabel, resolveProjectedCommercialName } from "./product-variant-label";
 
 describe("normalizeProductVariantLabel", () => {
   it("preserves readable string variant labels", () => {
@@ -40,5 +40,20 @@ describe("normalizeProductVariantLabel", () => {
       ["Jello Colors Bio", "Koi Bio Translúcida", "MANGA", "FRESCA"].map(normalizeProductCommercialName),
     ).toEqual(["Jello Colors Bio", "Koi Bio Translúcida", "MANGA", "FRESCA"]);
     expect(normalizeProductCommercialName("G4 provider model kbi")).toBeNull();
+  });
+});
+
+describe("projected commercial names", () => {
+  it("uses the exact public product name when the model label is technical", () => {
+    expect(resolveProjectedCommercialName("G4 provider model lib-ski", {
+      nombre: "Libreta Skin", modelo_comercial: "lib-ski-vec",
+    }, ["lib-ski-vec"])).toBe("Libreta Skin");
+  });
+
+  it("preserves a valid model name and never invents a name from an identifier", () => {
+    expect(resolveProjectedCommercialName("MANGA", { nombre: "Manga roja" })).toBe("MANGA");
+    expect(resolveProjectedCommercialName("G4 provider model x", {
+      nombre: "Producto", modelo_comercial: "SKU-1",
+    }, ["SKU-1"])).toBeNull();
   });
 });

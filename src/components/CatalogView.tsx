@@ -38,6 +38,7 @@ interface RpcProduct {
   model_key: string | null;
   eligible_variant_count: number;
   selected_variant_sku?: string | null;
+  is_exact_variant_match?: boolean;
 }
 
 interface CategoryOption {
@@ -778,7 +779,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                         ) : null}
                         {conPrecio ? (
                           <p className="text-muted-foreground text-sm mb-4">
-                            Desde{" "}
+                            {prod.is_exact_variant_match ? "Precio" : "Desde"}{" "}
                             <strong className="text-foreground">
                               {precio.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}
                             </strong>{" "}

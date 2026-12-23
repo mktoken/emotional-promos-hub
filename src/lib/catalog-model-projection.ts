@@ -22,6 +22,7 @@ export interface CatalogModelProjectionRow {
   default_producto_b2b_id?: string | null;
   selected_variant_sku?: string | null;
   selected_variant_value?: string | null;
+  search_match?: unknown;
   eligible_variant_count?: number | null;
   variants?: unknown;
   representative_image?: unknown;
@@ -53,6 +54,7 @@ export interface CatalogModelCard {
   model_key: string | null;
   eligible_variant_count: number;
   selected_variant_sku?: string | null;
+  is_exact_variant_match?: boolean;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -158,21 +160,34 @@ export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): Ca
   if (!modelKey || !id) return null;
 
   const category = asRecord(row.category);
-  const price = asRecord(row.card_price);
-  const amount = asNumber(price?.amount_mxn);
+  const selectedSku = asText(row.selected_variant_sku);
+  const selectedVariant = selectedSku
+    ? projectionVariants(row).find((variant) =>
+        variant.public_eligible !== false && asText(variant.sku)?.toLowerCase() === selectedSku.toLowerCase())
+    : undefined;
+  const searchKind = asText(asRecord(row.search_match)?.kind);
+  const exactMatch = Boolean(selectedVariant && (searchKind === "variant_sku" || searchKind === "provider_sku"));
+  const price = asRecord(selectedVariant ? selectedVariant.card_price : row.card_price);
+  const amount = price?.amount_mxn == null ? null : asNumber(price.amount_mxn);
+  const images = selectedVariant
+    ? [
+        ...approvedProjectionImageUrls(selectedVariant.image, ["VARIANT_MASTER"]),
+        ...approvedProjectionImageUrls(row.representative_image, ["MODEL_MASTER", "MASTER"]),
+      ]
+    : approvedProjectionImageUrls(row.representative_image);
   const eligibleVariantCount = asNumber(row.eligible_variant_count) ?? projectionVariants(row).length;
 
   return {
-    id,
+    id: asText(selectedVariant?.producto_b2b_id) || id,
     id_interno: modelKey,
     sku_base: asText(row.selected_variant_sku),
     nombre: asText(row.canonical_model_name) || modelKey,
     descripcion: null,
-    imagenes: approvedProjectionImageUrls(row.representative_image),
+    imagenes: [...new Set(images)],
     precio_desde_mxn: amount,
     public_price_status: asText(price?.status),
     currency: asText(price?.currency) || "MXN",
-    minimum_quantity: asNumber(row.card_moq),
+    minimum_quantity: asNumber(selectedVariant ? selectedVariant.minimum_quantity : row.card_moq),
     categoria_slug: asText(category?.slug),
     categoria_nombre: asText(category?.name),
     subcategoria_slug: asText(category?.subcategory_slug),
@@ -182,6 +197,7 @@ export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): Ca
     model_key: modelKey,
     eligible_variant_count: eligibleVariantCount,
     selected_variant_sku: asText(row.selected_variant_sku),
+    is_exact_variant_match: exactMatch,
   };
 };
 

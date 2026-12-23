@@ -50,7 +50,7 @@ const modelRow = {
       stock_qty: 120,
       stock_status: "available",
       material: "Plástico",
-      image: ["https://images.example/manga-azu.webp"],
+      image: { url: "https://images.example/manga-azu.webp", role: "VARIANT_MASTER", status: "PUBLIC_READY" },
       public_eligible: true,
     },
     {
@@ -60,11 +60,11 @@ const modelRow = {
       stock_qty: 80,
       stock_status: "disponible",
       material: "Plástico",
-      image: ["https://images.example/manga-rojo.webp"],
+      image: { url: "https://images.example/manga-rojo.webp", role: "VARIANT_MASTER", status: "PUBLIC_READY" },
       public_eligible: true,
     },
   ],
-  representative_image: ["https://images.example/manga-azu.webp"],
+  representative_image: { url: "https://images.example/manga-azu.webp", role: "VARIANT_MASTER", status: "PUBLIC_READY" },
 };
 
 const pricedQuote = {

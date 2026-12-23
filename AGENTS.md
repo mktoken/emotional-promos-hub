@@ -43,6 +43,19 @@ Las skills ejecutables son las canónicas ya instaladas: `pe-specialist-orchestr
 - No delegar cambios funcionales en la misma superficie a más de un agente.
 - El agente principal integra y revisa los resultados; una respuesta de un subagente no es una autorización.
 
+## Promocionales Emocionales — Disciplina de foco y cierre
+
+1. Mantener un único frente principal activo.
+2. Antes de recomendar una acción, identificar el objetivo vigente, el avance comprobado y el pendiente inmediato.
+3. No abrir frentes nuevos ni ampliar el alcance por iniciativa propia. Registrar las ideas adicionales en el backlog existente.
+4. Distinguir los problemas que bloquean el objetivo actual de los que pueden resolverse después.
+5. No repetir auditorías, pruebas o decisiones cerradas sin evidencia nueva que lo justifique.
+6. Cerrar cada etapa con evidencia proporcional a su alcance. Distinguir ACORDADO, IMPLEMENTADO, PROBADO, INTEGRADO y LIVE.
+7. Si una dependencia externa bloquea el avance, registrar el bloqueo y su responsable. El propietario decide si se resuelve o se difiere.
+8. No avanzar al siguiente frente hasta cerrar el actual o recibir autorización explícita para diferirlo.
+9. Presentar una sola siguiente acción, con responsable y resultado esperado.
+10. No ejecutar acciones directamente en Lovable. El propietario conserva el control.
+
 ## Controles de seguridad
 
 - No imprimir secretos, tokens, URLs privadas ni valores de entorno sensibles.

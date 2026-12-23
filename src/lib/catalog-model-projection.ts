@@ -127,6 +127,30 @@ export const projectionImageUrlsByRole = (image: unknown, roles: readonly string
   return normalizeProductImages(orderedSources.filter((source) => containsImageRole(source, allowedRoles)));
 };
 
+/**
+ * Grouped models may display only approved, scoped assets. Runtime public
+ * fallbacks remain available to standalone products.
+ */
+export const approvedProjectionImageUrls = (
+  image: unknown,
+  roles: readonly string[] = ["MODEL_MASTER", "VARIANT_MASTER", "MASTER"],
+): string[] => {
+  const allowedRoles = new Set(roles);
+  const collect = (source: unknown): string[] => {
+    if (Array.isArray(source)) return source.flatMap(collect);
+    const record = asRecord(source);
+    if (!record) return [];
+    if (Array.isArray(record.ordered_sources)) return record.ordered_sources.flatMap(collect);
+    if (
+      typeof record.role !== "string" ||
+      !allowedRoles.has(record.role) ||
+      (record.status !== "PUBLIC_READY" && record.status !== "APPROVED")
+    ) return [];
+    return normalizeProductImages("value" in record ? record.value : record);
+  };
+  return [...new Set(collect(image))];
+};
+
 export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): CatalogModelCard | null => {
   const modelKey = asText(row.model_key);
   const id = asText(row.default_producto_b2b_id) || asText(row.result_id);
@@ -143,7 +167,7 @@ export const modelProjectionToCatalogCard = (row: CatalogModelProjectionRow): Ca
     sku_base: asText(row.selected_variant_sku),
     nombre: asText(row.canonical_model_name) || modelKey,
     descripcion: null,
-    imagenes: row.representative_image ?? null,
+    imagenes: approvedProjectionImageUrls(row.representative_image),
     precio_desde_mxn: amount,
     public_price_status: asText(price?.status),
     currency: asText(price?.currency) || "MXN",

@@ -35,8 +35,7 @@ import {
 } from "@/lib/product-gallery";
 import {
   isModelResult,
-  projectionImageUrls,
-  projectionImageUrlsByRole,
+  approvedProjectionImageUrls,
   projectionVariants,
   type CatalogModelProjectionRow,
 } from "@/lib/catalog-model-projection";
@@ -178,7 +177,7 @@ const modelProjectionToProduct = (
     .filter((variant) => variant.public_eligible !== false)
     .map((variant) => {
       const variantProductId = variant.producto_b2b_id ?? fallbackProductId ?? "";
-      const imageCandidates = projectionImageUrls(variant.image);
+      const imageCandidates = approvedProjectionImageUrls(variant.image, ["VARIANT_MASTER"]);
       const stock = Number(variant.stock_qty ?? 0);
       const minimumQuantity =
         normalizePositiveInteger(variant.minimum_quantity) ??
@@ -212,8 +211,8 @@ const modelProjectionToProduct = (
   if (!defaultProductId) return null;
 
   const canonicalName = normalizeProductCommercialName(row.canonical_model_name) ?? "Producto";
-  const representativeImages = projectionImageUrls(row.representative_image);
-  const modelSharedImages = projectionImageUrlsByRole(row.representative_image, ["MODEL_MASTER"]);
+  const representativeImages = approvedProjectionImageUrls(row.representative_image);
+  const modelSharedImages = approvedProjectionImageUrls(row.representative_image, ["MODEL_MASTER", "MASTER"]);
   return {
     product: {
       id: defaultProductId,

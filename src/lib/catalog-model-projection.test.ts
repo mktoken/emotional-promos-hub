@@ -8,6 +8,7 @@ import {
   projectionToCatalogCard,
   projectionImageUrls,
   projectionImageUrlsByRole,
+  approvedProjectionImageUrls,
 } from "@/lib/catalog-model-projection";
 
 describe("model-level catalog projection adapter", () => {
@@ -104,4 +105,37 @@ describe("model-level catalog projection adapter", () => {
       ),
     ).toEqual(["https://example.test/model.webp"]);
   });
+  it("excludes unverified runtime images from grouped models", () => {
+    const image = {
+      role: "VARIANT_MASTER",
+      status: "PUBLIC_READY",
+      url: "https://example.test/approved.webp",
+      ordered_sources: [
+        { role: "VARIANT_MASTER", status: "PUBLIC_READY", url: "https://example.test/approved.webp" },
+        { role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "UNVERIFIED", url: "https://example.test/unverified.webp" },
+        "https://example.test/unscoped.webp",
+      ],
+    };
+    expect(approvedProjectionImageUrls(image)).toEqual(["https://example.test/approved.webp"]);
+    expect(modelProjectionToCatalogCard({
+      result_grain: "MODEL_RESULT",
+      model_key: "model",
+      result_id: "id",
+      representative_image: image,
+    })?.imagenes).toEqual(["https://example.test/approved.webp"]);
+  });
+
+  it("requires both an approved status and a scoped role for model images", () => {
+    expect(approvedProjectionImageUrls([
+      { role: "MODEL_MASTER", status: "NOT_READY", url: "https://example.test/not-ready.webp" },
+      { role: "PUBLIC_RUNTIME_ALTERNATIVE", status: "PUBLIC_READY", url: "https://example.test/runtime.webp" },
+      { role: "MASTER", status: "PUBLIC_READY", url: "https://example.test/master.webp" },
+    ], ["MODEL_MASTER", "MASTER"])).toEqual(["https://example.test/master.webp"]);
+  });
+
+  it("preserves the standalone product runtime fallback", () => {
+    const image = { value: ["https://example.test/standalone.webp"], role: "PUBLIC_RUNTIME", status: "PUBLIC_READY" };
+    expect(projectionToCatalogCard({ result_grain: "VARIANT_RESULT", result_id: "id", representative_image: image })?.imagenes).toEqual(image);
+  });
+
 });

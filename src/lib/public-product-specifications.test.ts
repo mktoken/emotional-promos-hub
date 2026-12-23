@@ -17,3 +17,36 @@ describe("catalog product specifications", () => {
     expect(cdoColorName("[object Object]")).toBeNull();
   });
 });
+
+describe("explicit specifications in the public description", () => {
+  it("uses labeled capacity and dimensions with units", () => {
+    expect(publicProductSpecifications({
+      descripcion: "Capacidad: 450 ml. Medidas del producto: 6.9 x 22.5 cm.",
+    })).toEqual([{ label: "Capacidad", value: "450 ml" }, { label: "Medidas", value: "6.9 x 22.5 cm" }]);
+  });
+  it("keeps curated values before description values", () => {
+    expect(publicProductSpecifications({
+      especificaciones_publicas: { capacidad: "500 ml" },
+      descripcion: "Capacidad: 450 ml.",
+    })).toEqual([{ label: "Capacidad", value: "500 ml" }]);
+  });
+  it("does not infer units, packaging values, or zero dimensions", () => {
+    expect(publicProductSpecifications({ descripcion: "Capacidad: 450. Medidas: 6 x 0 cm." })).toEqual([]);
+    expect(publicProductSpecifications({ descripcion: "Caja: 12 piezas.\nCapacidad: 18 litros." })).toEqual([]);
+    expect(publicProductSpecifications({ descripcion: "Capacidad de impresión: 10 ml." })).toEqual([]);
+  });
+  it("does not mistake a distant packaging label for product capacity", () => {
+    const descripcion = "Caja máster: " + "contiene 24 unidades ".repeat(12) + "\nCapacidad: 24 litros.";
+    expect(publicProductSpecifications({ descripcion })).toEqual([]);
+    expect(publicProductSpecifications({
+      descripcion: "Caja: 24 piezas. Capacidad del producto: 450 ml.",
+    })).toEqual([{ label: "Capacidad", value: "450 ml" }]);
+  });
+  it("leaves conflicting values for review", () => {
+    expect(publicProductSpecifications({ descripcion: "Capacidad: 450 ml. Capacidad: 500 ml." })).toEqual([]);
+  });
+  it("supports liters and decimal commas", () => {
+    expect(publicProductSpecifications({ descripcion: "Capacidad: 18 litros; Dimensiones: 43,5 x 30 cm." }))
+      .toEqual([{ label: "Capacidad", value: "18 litros" }, { label: "Medidas", value: "43,5 x 30 cm" }]);
+  });
+});

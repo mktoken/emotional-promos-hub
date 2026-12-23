@@ -95,6 +95,26 @@ describe("ProductDetailView PDP simplificada", () => {
     );
   });
 
+  it("muestra la descripción con espacios y símbolos legibles", async () => {
+    maybeSingleMock.mockResolvedValue({
+      data: {
+        id: "product-bottle", id_interno: "T538", sku_base: "T538",
+        categoria_principal: "Bebidas",
+        datos_generales: {
+          nombre: "Botella",
+          descripcion: "Botella de plástico. Medidas:&nbsp;&Oslash; 6,5 x 21,5 cm. (sin tapa) y&nbsp;Ø 6,5 x 25 cm. (con tapa)",
+        },
+        variantes: [], imagenes: [], motor_de_personalizacion: null, activo: true, updated_at: null,
+      },
+      error: null,
+    });
+    rpcMock.mockResolvedValue({ data: [], error: null });
+    render(<ProductDetailView productId="product-bottle" onBack={vi.fn()} onAddToQuote={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText(
+      "Botella de plástico. Medidas: Ø 6,5 x 21,5 cm. (sin tapa) y Ø 6,5 x 25 cm. (con tapa)",
+    )).toBeInTheDocument());
+  });
+
   it("abre y cotiza la variante exacta seleccionada en el catálogo", async () => {
     rpcMock.mockResolvedValue({
       data: [{ ...modelRow, default_producto_b2b_id: "product-rojo", selected_variant_sku: "manga-rojo" }],

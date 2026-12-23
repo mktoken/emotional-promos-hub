@@ -88,3 +88,24 @@ export function normalizeProductCommercialName(value: unknown): string | null {
   }
   return normalized;
 }
+
+/** Use a commercial name from the model or its exact public product record.
+ * Technical identifiers and the generic placeholder are not product names. */
+export function resolveProjectedCommercialName(
+  modelName: unknown,
+  publicData: unknown,
+  identifiers: readonly (string | null | undefined)[] = [],
+): string | null {
+  const data = publicData && typeof publicData === "object" && !Array.isArray(publicData)
+    ? publicData as Record<string, unknown>
+    : {};
+  const canonical = typeof modelName === "string" ? normalizeProductCommercialName(modelName) : null;
+  if (canonical && canonical.toLowerCase() !== "producto") return canonical;
+  const ids = new Set(identifiers.map((id) => id?.trim().toLowerCase()).filter(Boolean));
+  for (const candidate of [data.nombre, data.modelo_comercial, data.name, data.title]) {
+    if (typeof candidate !== "string") continue;
+    const name = normalizeProductCommercialName(candidate);
+    if (name && name.toLowerCase() !== "producto" && !ids.has(name.toLowerCase())) return name;
+  }
+  return null;
+}

@@ -9,6 +9,7 @@ import {
   projectionImageUrls,
   projectionImageUrlsByRole,
   approvedProjectionImageUrls,
+  findProjectedVariantIndex,
 } from "@/lib/catalog-model-projection";
 
 describe("model-level catalog projection adapter", () => {
@@ -19,8 +20,12 @@ describe("model-level catalog projection adapter", () => {
       model_key: "G4_EBC_TRN",
       canonical_model_name: "Modelo EBC",
       default_producto_b2b_id: "product-id",
+      selected_variant_sku: "EBC-TRN-A",
       eligible_variant_count: 11,
-      variants: [{ producto_b2b_id: "product-id", sku: "EBC-TRN-A", public_eligible: true }],
+      variants: [{
+        producto_b2b_id: "product-id", sku: "EBC-TRN-A", public_eligible: true,
+        card_price: { status: "priced", amount_mxn: 18.5, currency: "MXN" }, minimum_quantity: 100,
+      }],
       representative_image: { url: "https://example.test/model.webp" },
       card_price: { status: "priced", amount_mxn: 18.5, currency: "MXN" },
       card_moq: 100,
@@ -34,10 +39,50 @@ describe("model-level catalog projection adapter", () => {
     expect(modelProjectionToCatalogCard(row)).toMatchObject({
       id: "product-id",
       model_key: "G4_EBC_TRN",
+      selected_variant_sku: "EBC-TRN-A",
       eligible_variant_count: 11,
       precio_desde_mxn: 18.5,
       categoria_slug: "escritura",
     });
+  });
+
+  it("uses the matched variant's image, price and minimum for an exact SKU search", () => {
+    const card = modelProjectionToCatalogCard({
+      result_grain: "MODEL_RESULT",
+      model_key: "manga",
+      default_producto_b2b_id: "blue",
+      selected_variant_sku: "manga-rojo",
+      search_match: { kind: "variant_sku" },
+      representative_image: { role: "VARIANT_MASTER", status: "PUBLIC_READY", url: "https://example.test/blue.webp" },
+      card_price: { status: "priced", amount_mxn: 10, currency: "MXN" },
+      card_moq: 50,
+      variants: [
+        { producto_b2b_id: "blue", sku: "manga-azu", public_eligible: true },
+        {
+          producto_b2b_id: "red", sku: "manga-rojo", public_eligible: true,
+          image: { role: "VARIANT_MASTER", status: "PUBLIC_READY", url: "https://example.test/red.webp" },
+          card_price: { status: "priced", amount_mxn: 15, currency: "MXN" }, minimum_quantity: 100,
+        },
+      ],
+    });
+    expect(card).toMatchObject({
+      id: "red", selected_variant_sku: "manga-rojo", is_exact_variant_match: true,
+      imagenes: ["https://example.test/red.webp"], precio_desde_mxn: 15, minimum_quantity: 100,
+    });
+  });
+
+  it("never substitutes a sibling's price or image for an unpriced matched variant", () => {
+    const card = modelProjectionToCatalogCard({
+      result_grain: "MODEL_RESULT", model_key: "manga", default_producto_b2b_id: "blue",
+      selected_variant_sku: "manga-rojo", search_match: { kind: "provider_sku" },
+      representative_image: { role: "VARIANT_MASTER", status: "PUBLIC_READY", url: "https://example.test/blue.webp" },
+      card_price: { status: "priced", amount_mxn: 10, currency: "MXN" },
+      variants: [{ producto_b2b_id: "red", sku: "manga-rojo", public_eligible: true,
+        image: { role: "VARIANT_MASTER", status: "NOT_READY", url: null },
+        card_price: { status: "unavailable", amount_mxn: null, currency: "MXN" } }],
+    });
+    expect(card).toMatchObject({ id: "red", imagenes: [], public_price_status: "unavailable" });
+    expect(card?.precio_desde_mxn).toBeNull();
   });
 
   it("rejects the current variant fallback as a model result", () => {
@@ -138,4 +183,28 @@ describe("model-level catalog projection adapter", () => {
     expect(projectionToCatalogCard({ result_grain: "VARIANT_RESULT", result_id: "id", representative_image: image })?.imagenes).toEqual(image);
   });
 
+});
+
+describe("exact projected variant selection", () => {
+  const variants = [
+    { producto_b2b_id: "blue", sku_variante: "SKU-BLUE" },
+    { producto_b2b_id: "green", sku_variante: "SKU-GREEN" },
+  ];
+
+  it("selects the requested SKU or the projection's default, regardless of array order", () => {
+    expect(findProjectedVariantIndex(variants, " sku-green ", "SKU-BLUE", "green")).toBe(1);
+    expect(findProjectedVariantIndex(variants, null, "SKU-GREEN", "green")).toBe(1);
+  });
+
+  it("does not substitute another SKU when the requested variant is unavailable", () => {
+    expect(findProjectedVariantIndex(variants, "SKU-REMOVED", "SKU-BLUE", "blue")).toBe(-1);
+  });
+
+  it("uses the projected product ID to resolve duplicate SKU matches", () => {
+    expect(findProjectedVariantIndex([
+      { producto_b2b_id: "a", sku_variante: "same" },
+      { producto_b2b_id: "b", sku_variante: "same" },
+    ], "same", "same", "b")).toBe(1);
+    expect(findProjectedVariantIndex([], null, null, null)).toBe(-1);
+  });
 });

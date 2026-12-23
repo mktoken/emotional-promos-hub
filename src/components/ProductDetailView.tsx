@@ -25,6 +25,7 @@ import { normalizeProductImages } from "@/lib/product-images";
 import {
   normalizeProductCommercialName,
   normalizeProductVariantLabel,
+  resolveProjectedCommercialName,
 } from "@/lib/product-variant-label";
 import {
   findGalleryImageIndex,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/product-gallery";
 import {
   isModelResult,
+  findProjectedVariantIndex,
   approvedProjectionImageUrls,
   projectionVariants,
   type CatalogModelProjectionRow,
@@ -53,6 +55,7 @@ import type { NewQuoteSelectionItem } from "@/features/quotes/lib/quote-selectio
 interface ProductDetailViewProps {
   productId: string | null;
   modelKey?: string | null;
+  variantSku?: string | null;
   onBack: () => void;
   onAddToQuote: (item: NewQuoteSelectionItem) => void;
 }
@@ -210,7 +213,7 @@ const modelProjectionToProduct = (
   const defaultProductId = projectedDefaultProductId ?? variants[0].producto_b2b_id ?? fallbackProductId;
   if (!defaultProductId) return null;
 
-  const canonicalName = normalizeProductCommercialName(row.canonical_model_name) ?? "Producto";
+  const canonicalName = normalizeProductCommercialName(row.canonical_model_name) ?? undefined;
   const representativeImages = approvedProjectionImageUrls(row.representative_image);
   const modelSharedImages = approvedProjectionImageUrls(row.representative_image, ["MODEL_MASTER", "MASTER"]);
   return {
@@ -302,7 +305,7 @@ const PERSONALIZATION_STATUS_META: Record<string, { label: string; className: st
   },
 };
 
-export default function ProductDetailView({ productId, modelKey, onBack, onAddToQuote }: ProductDetailViewProps) {
+export default function ProductDetailView({ productId, modelKey, variantSku, onBack, onAddToQuote }: ProductDetailViewProps) {
   const [product, setProduct] = useState<ProductoB2B | null>(null);
   const [projectedSpecs, setProjectedSpecs] = useState<{ id: string; value: unknown } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -322,6 +325,7 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
 
 
   useEffect(() => {
+    let active = true;
     async function fetchProduct() {
       if (!productId) {
         setProduct(null);
@@ -339,18 +343,33 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
       setPriceLoading(false);
 
       if (modelKey) {
+        const requestedSku = variantSku?.trim() || null;
         const { data: modelData, error: modelError } = await supabase.rpc("get_model_projection_detail_v1", {
           p_model_key: modelKey,
-          p_variant_sku: null,
+          p_variant_sku: requestedSku,
         });
+        if (!active) return;
         const modelRow = Array.isArray(modelData) ? (modelData[0] as CatalogModelProjectionRow | undefined) : undefined;
         const projected = !modelError && modelRow ? modelProjectionToProduct(modelRow, productId) : null;
-        if (projected) {
-          setProduct(projected.product);
-          setVariantProductIds(projected.variantProductIds);
-          setSelectedColorIndex(0);
-          setSelectedImageIndex(0);
-          setQuantity(initialQuantityForMinimum(projected.product.variantes?.[0]?.minimum_quantity));
+        if (projected && modelRow) {
+          const initialIndex = findProjectedVariantIndex(
+            projected.product.variantes ?? [],
+            requestedSku,
+            modelRow.selected_variant_sku,
+            modelRow.default_producto_b2b_id,
+          );
+          if (initialIndex >= 0) {
+            setProduct(projected.product);
+            setVariantProductIds(projected.variantProductIds);
+            setSelectedColorIndex(initialIndex);
+            setSelectedImageIndex(0);
+            setQuantity(initialQuantityForMinimum(projected.product.variantes?.[initialIndex]?.minimum_quantity));
+            setLoading(false);
+            return;
+          }
+        }
+        // A stale or invalid requested variant must not silently open another offer.
+        if (requestedSku) {
           setLoading(false);
           return;
         }
@@ -364,12 +383,14 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
         .eq("id", productId)
         .maybeSingle();
 
+      if (!active) return;
       if (!error && data) {
         let legacyProduct = data as unknown as ProductoB2B;
         const { data: variantContextData, error: variantContextError } = await supabase.rpc(
           "get_public_product_variant_context_v1",
           { p_producto_b2b_id: legacyProduct.id },
         );
+        if (!active) return;
         if (!variantContextError && Array.isArray(variantContextData)) {
           legacyProduct = enrichLegacyProductWithVariantContext(
             legacyProduct,
@@ -386,8 +407,9 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
       setLoading(false);
     }
 
-    fetchProduct();
-  }, [modelKey, productId]);
+    void fetchProduct();
+    return () => { active = false; };
+  }, [modelKey, productId, variantSku]);
 
 
 
@@ -407,11 +429,18 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
       className: "bg-muted text-muted-foreground border-border",
     };
 
-  const productName =
-    product?.datos_generales?.modelo_comercial?.trim() ||
-    product?.datos_generales?.nombre?.trim() ||
-    product?.id_interno ||
-    "";
+  const currentVariantProductId = variantProductIds[selectedColorIndex] ?? product?.id ?? null;
+  const publicVariantData = projectedSpecs?.id === currentVariantProductId ? projectedSpecs.value : null;
+  const productName = modelKey
+    ? resolveProjectedCommercialName(
+        product?.datos_generales?.modelo_comercial,
+        publicVariantData,
+        [modelKey, product?.sku_base],
+      ) ?? "Producto"
+    : product?.datos_generales?.modelo_comercial?.trim() ||
+      product?.datos_generales?.nombre?.trim() ||
+      product?.id_interno ||
+      "";
 
   const productDesc = product?.datos_generales?.descripcion?.trim() || "";
   const productBaseClave = (product?.datos_generales?.clave_producto?.trim() || product?.sku_base?.trim() || "").trim();
@@ -465,8 +494,6 @@ export default function ProductDetailView({ productId, modelKey, onBack, onAddTo
     imageCandidates: [],
   };
   const productClave = (currentColor.claveVariante?.trim() || productBaseClave).trim();
-
-  const currentVariantProductId = variantProductIds[selectedColorIndex] ?? product?.id ?? null;
 
   useEffect(() => {
     let active = true;

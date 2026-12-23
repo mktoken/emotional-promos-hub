@@ -95,6 +95,49 @@ describe("ProductDetailView PDP simplificada", () => {
     );
   });
 
+  it("abre y cotiza la variante exacta seleccionada en el catálogo", async () => {
+    rpcMock.mockResolvedValue({
+      data: [{ ...modelRow, default_producto_b2b_id: "product-rojo", selected_variant_sku: "manga-rojo" }],
+      error: null,
+    });
+    render(
+      <ProductDetailView productId="product-azu" modelKey="manga" variantSku="manga-rojo"
+        onBack={vi.fn()} onAddToQuote={vi.fn()} />,
+    );
+    await waitFor(() => expect(screen.getByText("SKU: manga-rojo")).toBeInTheDocument());
+    expect(rpcMock).toHaveBeenCalledWith("get_model_projection_detail_v1", {
+      p_model_key: "manga", p_variant_sku: "manga-rojo",
+    });
+    expect(screen.getByRole("combobox", { name: "Color o variante" })).toHaveValue("1");
+    await waitFor(() => expect(priceMock).toHaveBeenCalledWith("product-rojo", 100));
+  });
+
+  it("no sustituye una variante solicitada que ya no está disponible", async () => {
+    rpcMock.mockResolvedValue({ data: [], error: null });
+    render(
+      <ProductDetailView productId="product-azu" modelKey="manga" variantSku="removed"
+        onBack={vi.fn()} onAddToQuote={vi.fn()} />,
+    );
+    await waitFor(() => expect(screen.getByText("Producto no encontrado.")).toBeInTheDocument());
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(priceMock).not.toHaveBeenCalled();
+  });
+
+  it("recupera el nombre público cuando el modelo solo tiene una etiqueta técnica", async () => {
+    rpcMock.mockResolvedValue({
+      data: [{ ...modelRow, canonical_model_name: "G4 provider model manga" }], error: null,
+    });
+    maybeSingleMock.mockResolvedValue({
+      data: { id: "product-azu", datos_generales: { nombre: "Manga comercial" } }, error: null,
+    });
+    render(
+      <ProductDetailView productId="product-azu" modelKey="manga"
+        onBack={vi.fn()} onAddToQuote={vi.fn()} />,
+    );
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Manga comercial" })).toBeInTheDocument());
+    expect(screen.queryByRole("heading", { name: /G4 provider model/i })).not.toBeInTheDocument();
+  });
+
   it("mantiene SKU, cantidad y variante al agregar a Mi solicitud", async () => {
     const onAddToQuote = vi.fn();
     render(

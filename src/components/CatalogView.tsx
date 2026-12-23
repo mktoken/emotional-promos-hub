@@ -13,6 +13,8 @@ import { normalizeProductImages } from "@/lib/product-images";
 import {
   isCatalogModelProjectionPayload,
   projectionToCatalogCard,
+  needsCatalogCommercialName,
+  resolveCatalogCardPublicNames,
   type CatalogModelCard,
 } from "@/lib/catalog-model-projection";
 import SafeProductImage from "@/components/catalog/SafeProductImage";
@@ -266,6 +268,21 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             model_key: null,
             eligible_variant_count: 1,
           }));
+        }
+      }
+      // Resolve technical model labels from the same public product used by the detail view.
+      const unnamedIds = [...new Set(rows.filter(needsCatalogCommercialName).map((row) => row.id))];
+      if (unnamedIds.length) {
+        try {
+          const { data, error } = await supabase
+            .from("productos_publicos")
+            .select("id,datos_generales")
+            .in("id", unnamedIds);
+          if (!error && Array.isArray(data)) {
+            rows = resolveCatalogCardPublicNames(rows, data);
+          }
+        } catch {
+          // A failed optional name lookup must not block the catalog.
         }
       }
       const total = rows.length > 0 ? Number(rows[0].total_count ?? 0) : 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeProductCommercialName, normalizeProductVariantLabel, normalizePublicColorLabel, resolveProductVariantLabel, resolveProjectedCommercialName } from "./product-variant-label";
+import { normalizeProductCommercialName, normalizeProductVariantLabel, normalizePublicColorLabel, normalizePublicVariantReference, resolveProductVariantLabel, resolveProjectedCommercialName } from "./product-variant-label";
 
 describe("normalizeProductVariantLabel", () => {
   it("preserves readable string variant labels", () => {
@@ -97,5 +97,15 @@ describe("public color labels", () => {
     expect(resolveProductVariantLabel("Verde", {
       color_code: "39050", color_nombre: "Azul", variant_value: "39050",
     })).toBe("Verde");
+  });
+});
+
+describe("public variant references", () => {
+  it("keeps numeric identifiers distinct from color labels", () => {
+    expect(["39294", "39057", 39312, "39050", "39053", "39052"].map(normalizePublicVariantReference)).toEqual([
+      "39294", "39057", "39312", "39050", "39053", "39052",
+    ]);
+    expect(normalizePublicVariantReference("Verde manzana")).toBeNull();
+    expect(normalizePublicVariantReference("39-050")).toBeNull();
   });
 });

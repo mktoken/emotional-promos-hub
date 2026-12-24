@@ -85,6 +85,16 @@ export function normalizePublicColorLabel(value: unknown): string | null {
   return label;
 }
 
+/** Keep numeric provider identifiers available as variant references, never color names. */
+export function normalizePublicVariantReference(value: unknown): string | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
+  }
+  if (typeof value !== "string") return null;
+  const reference = value.trim();
+  return /^\d+$/u.test(reference) ? reference : null;
+}
+
 /** Resolve a color without exposing a provider identifier as its name. */
 export function resolveProductVariantLabel(
   existing: unknown,

@@ -597,7 +597,9 @@ describe("ProductDetailView PDP simplificada", () => {
       error: null,
     });
     render(<ProductDetailView productId="product-azu" modelKey="manga" onBack={vi.fn()} onAddToQuote={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText("Seleccionado: Color por confirmar")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Seleccionado: Color por confirmar · Referencia de variante 39050")).toBeInTheDocument(),
+    );
     expect(screen.queryByText(/Seleccionado: 39050/)).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Color o variante" })).toHaveDisplayValue(/Color por confirmar/);
     await waitFor(() => expect(priceMock).toHaveBeenCalledWith("product-azu", 100));
@@ -620,10 +622,94 @@ describe("ProductDetailView PDP simplificada", () => {
       stock_status: "disponible", stock_qty: 10,
     }], error: null });
     render(<ProductDetailView productId="product-numeric" onBack={vi.fn()} onAddToQuote={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText("Seleccionado: Color por confirmar")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Seleccionado: Color por confirmar · Referencia de variante 39050")).toBeInTheDocument(),
+    );
     expect(screen.getByRole("combobox", { name: "Color o variante" })).toHaveDisplayValue(/Color por confirmar/);
     expect(screen.getByText("PET")).toBeInTheDocument();
     expect(screen.queryByText(/Seleccionado: 39050/)).not.toBeInTheDocument();
+  });
+
+  it("distingue las seis variantes de T538-T521 y conserva selección, imagen, stock y cotización", async () => {
+    const productId = "84b25154-2f84-42e8-8cdb-7f90c39480c5";
+    const productSku = "T538-T521";
+    const variantCodes = ["39294", "39057", "39312", "39050", "39053", "39052"];
+    const stockByIndex = [14, 22, 33, 41, 52, 63];
+    const imageByIndex = variantCodes.map((code) => `https://images.example/t538-${code}.webp`);
+    const offerByCode = new Map(variantCodes.map((code) => [code, `offer-${code}`]));
+    const legacyProduct = {
+      id: productId,
+      id_interno: productSku,
+      sku_base: productSku,
+      categoria_principal: "Bebidas",
+      datos_generales: { nombre: "Botella Hawaii-Maui", agregable_a_propuesta: true },
+      variantes: variantCodes.map((code, index) => ({
+        oferta_id: offerByCode.get(code),
+        color_nombre: code,
+        imagen_url: imageByIndex[index],
+      })),
+      imagenes: [],
+      motor_de_personalizacion: null,
+      activo: true,
+      updated_at: null,
+    };
+    const onAddToQuote = vi.fn();
+
+    fromMock.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          maybeSingle: vi.fn().mockResolvedValue({ data: legacyProduct, error: null }),
+        }),
+      }),
+    });
+    rpcMock.mockResolvedValue({
+      data: variantCodes.map((code, index) => ({
+        producto_b2b_id: productId,
+        oferta_id: offerByCode.get(code),
+        display_sku: productSku,
+        sku_scope: "PRODUCT",
+        variant_value: code,
+        color_code: code,
+        color_nombre: null,
+        material: null,
+        stock_status: "available",
+        stock_qty: stockByIndex[index],
+      })),
+      error: null,
+    });
+
+    render(
+      <ProductDetailView productId={productId} onBack={vi.fn()} onAddToQuote={onAddToQuote} />,
+    );
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Botella Hawaii-Maui" })).toBeInTheDocument());
+    const selector = screen.getByRole("combobox", { name: "Color o variante" });
+    const optionLabels = screen.getAllByRole("option").map((option) => option.textContent?.trim());
+    expect(optionLabels).toEqual(variantCodes.map((code) => `Color por confirmar · Referencia de variante ${code}`));
+    expect(new Set(optionLabels).size).toBe(6);
+    expect(screen.getByText(`SKU de producto: ${productSku}`)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Botella Hawaii-Maui" })).toHaveAttribute("data-image", imageByIndex[0]);
+
+    fireEvent.change(selector, { target: { value: "2" } });
+    await waitFor(() =>
+      expect(screen.getByText("Seleccionado: Color por confirmar · Referencia de variante 39312")).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("img", { name: "Botella Hawaii-Maui" })).toHaveAttribute("data-image", imageByIndex[2]);
+    expect(screen.getAllByText(`Stock observado: ${stockByIndex[2]} piezas`).length).toBeGreaterThan(0);
+    expect(screen.getByText(`SKU de producto: ${productSku}`)).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
+    expect(onAddToQuote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        productId,
+        sku: productSku,
+        quantity: 100,
+        pricing: expect.objectContaining({ unitPriceBeforeTaxMxn: 12, requestedQuantity: 100 }),
+        color: expect.objectContaining({ id: "c2", name: "Color por confirmar", stock: stockByIndex[2] }),
+      }),
+    );
+    expect(onAddToQuote.mock.calls[0]?.[0].color).not.toHaveProperty("variantReference");
   });
 
   it("muestra el color nombrado de la oferta y el material explícito del producto", async () => {

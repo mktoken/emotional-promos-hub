@@ -5,6 +5,7 @@ export interface CatalogModelProjectionVariant {
   producto_b2b_id?: string | null;
   sku?: string | null;
   variant_value?: string | null;
+  color_code?: string | null;
   material?: string | null;
   image?: unknown;
   card_price?: unknown;

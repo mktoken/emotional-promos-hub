@@ -25,6 +25,7 @@ import { normalizeProductImages } from "@/lib/product-images";
 import {
   normalizeProductCommercialName,
   normalizePublicColorLabel,
+  normalizePublicVariantReference,
   resolveProductVariantLabel,
   resolveProjectedCommercialName,
 } from "@/lib/product-variant-label";
@@ -86,6 +87,7 @@ interface ProductoB2B {
     sku_variante?: string;
     clave_variante?: string;
     color_nombre?: unknown;
+    variant_reference?: string | null;
     color_hex?: string;
     stock_total?: number;
     agregable_a_propuesta?: boolean;
@@ -142,7 +144,16 @@ const enrichLegacyProductWithVariantContext = (
   const contextByOfferId = new Map(contexts.map((context) => [context.oferta_id, context]));
   const variantes = product.variantes.map((variant) => {
     const context = variant.oferta_id ? contextByOfferId.get(variant.oferta_id) : undefined;
-    if (!context) return variant;
+    if (!context) {
+      const colorName = normalizePublicColorLabel(variant.color_nombre);
+      return {
+        ...variant,
+        variant_reference: colorName
+          ? null
+          : normalizePublicVariantReference(variant.variant_reference) ??
+            normalizePublicVariantReference(variant.color_nombre),
+      };
+    }
 
     const currentSku = normalizeOptionalText(variant.sku_variante ?? variant.clave_variante);
     const contextSku = normalizeOptionalText(context.display_sku);
@@ -154,12 +165,20 @@ const enrichLegacyProductWithVariantContext = (
       observedStock > 0 &&
       typeof observedStatus === "string" &&
       ["available", "disponible"].includes(observedStatus.toLowerCase());
+    const resolvedColorName = resolveProductVariantLabel(variant.color_nombre, context);
+    const variantReference = resolvedColorName
+      ? null
+      : normalizePublicVariantReference(context.color_code) ??
+        normalizePublicVariantReference(context.variant_value) ??
+        normalizePublicVariantReference(variant.variant_reference) ??
+        normalizePublicVariantReference(variant.color_nombre);
 
     return {
       ...variant,
       sku_variante: resolvedSku ?? variant.sku_variante,
       clave_variante: resolvedSku ?? variant.clave_variante,
-      color_nombre: resolveProductVariantLabel(variant.color_nombre, context),
+      color_nombre: resolvedColorName,
+      variant_reference: variantReference,
       stock_total: observedStock,
       disponibilidad: observedStatus,
       agregable_a_propuesta: variant.agregable_a_propuesta ?? hasAvailableStock,
@@ -187,6 +206,10 @@ const modelProjectionToProduct = (
         normalizePositiveInteger(variant.minimum_quantity) ??
         (variantProductId === projectedDefaultProductId ? normalizePositiveInteger(row.card_moq) : undefined);
       const normalizedVariantLabel = normalizePublicColorLabel(variant.variant_value);
+      const variantReference = normalizedVariantLabel
+        ? null
+        : normalizePublicVariantReference(variant.color_code) ??
+          normalizePublicVariantReference(variant.variant_value);
       const directVariantSku = typeof variant.sku === "string" && variant.sku.trim() ? variant.sku.trim() : null;
       const variantSku =
         directVariantSku ??
@@ -196,6 +219,7 @@ const modelProjectionToProduct = (
         sku_variante: variantSku ?? undefined,
         clave_variante: variantSku ?? undefined,
         color_nombre: normalizedVariantLabel ?? "Color por confirmar",
+        variant_reference: variantReference,
         variantLabelKnown: Boolean(normalizedVariantLabel),
         stock_total: stock,
         agregable_a_propuesta:
@@ -494,6 +518,11 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
     agregableToProposal: false,
     imageCandidates: [],
   };
+  const variantReferences = (product?.variantes ?? []).map((variant) => {
+    if (normalizePublicColorLabel(variant.color_nombre)) return null;
+    return normalizePublicVariantReference(variant.variant_reference);
+  });
+  const currentVariantReference = variantReferences[selectedColorIndex];
   const productClave = (currentColor.claveVariante?.trim() || productBaseClave).trim();
 
   useEffect(() => {
@@ -949,12 +978,17 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                   >
                     {colors.map((color, idx) => (
                       <option key={color.id} value={idx}>
-                        {color.name}{color.claveVariante ? ` · ${color.claveVariante}` : ""}
+                        {color.name}
+                        {variantReferences[idx] ? ` · Referencia de variante ${variantReferences[idx]}` : ""}
+                        {color.claveVariante && color.skuScope !== "PRODUCT" ? ` · ${color.claveVariante}` : ""}
                       </option>
                     ))}
                   </select>
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm">
-                    <span className="font-semibold text-foreground">Seleccionado: {currentColor.name}</span>
+                    <span className="font-semibold text-foreground">
+                      Seleccionado: {currentColor.name}
+                      {currentVariantReference ? ` · Referencia de variante ${currentVariantReference}` : ""}
+                    </span>
                     <span className="text-muted-foreground">
                       {currentColor.claveVariante
                         ? `${currentColor.skuScope === "PRODUCT" ? "SKU de producto" : "SKU"}: ${currentColor.claveVariante}`

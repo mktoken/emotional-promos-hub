@@ -76,6 +76,30 @@ export function normalizeProductVariantLabel(value: unknown, depth = 0, seen = n
   return null;
 }
 
+/** A color label must be readable even when the provider code is missing. */
+export function normalizePublicColorLabel(value: unknown): string | null {
+  const label = normalizeProductVariantLabel(value);
+  if (!label || /^color por confirmar$/i.test(label) || /^[+-]?\d+(?:[.,]\d+)?$/u.test(label)) {
+    return null;
+  }
+  return label;
+}
+
+/** Resolve a color without exposing a provider identifier as its name. */
+export function resolveProductVariantLabel(
+  existing: unknown,
+  context: { color_nombre?: unknown; color_code?: unknown; variant_value?: unknown },
+): string | null {
+  const code = typeof context.color_code === "string" || typeof context.color_code === "number"
+    ? String(context.color_code).trim().toLocaleLowerCase("es-MX") : "";
+  for (const value of [existing, context.color_nombre, context.variant_value]) {
+    const label = normalizePublicColorLabel(value);
+    if (!label || (code && label.toLocaleLowerCase("es-MX") === code)) continue;
+    return label;
+  }
+  return null;
+}
+
 /**
  * Returns only a readable commercial model name. Technical provider labels
  * intentionally return null so callers can use a neutral existing fallback.

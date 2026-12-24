@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePublicProductDescription, publicProductSpecifications } from "./public-product-specifications";
+import { normalizePublicProductDescription, publicProductMaterial, publicProductSpecifications } from "./public-product-specifications";
 import { cdoColorName } from "../../supabase/functions/_shared/cdo-color-name";
 
 describe("catalog product specifications", () => {
@@ -102,5 +102,21 @@ describe("public description text", () => {
   it("leaves markup as text", () => {
     expect(normalizePublicProductDescription("<b>Botella</b>&nbsp;600 ml"))
       .toBe("<b>Botella</b> 600 ml");
+  });
+});
+
+describe("public product material", () => {
+  it("reads an explicit product description label and gives curated values priority", () => {
+    const descripcion = "Botella. Materiales:&nbsp;PET y polipropileno. Atención al manejo.";
+    expect(publicProductMaterial({ descripcion })).toBe("PET y polipropileno");
+    expect(publicProductMaterial({ descripcion, especificaciones_publicas: { material: "PET" } })).toBe("PET");
+  });
+
+  it("leaves missing, conflicting and packaging material unconfirmed", () => {
+    expect(publicProductMaterial({ descripcion: "Botella de plástico." })).toBeNull();
+    expect(publicProductMaterial({ descripcion: "Materiales: PET. Materiales: Acero." })).toBeNull();
+    expect(publicProductMaterial({ descripcion: "Caja: 24 piezas. Materiales: cartón." })).toBeNull();
+    expect(publicProductMaterial({ descripcion: "Caja: 24 piezas. Materiales del producto: PET." })).toBe("PET");
+    expect(publicProductMaterial({ especificaciones_publicas: { material: "Por confirmar" } })).toBeNull();
   });
 });

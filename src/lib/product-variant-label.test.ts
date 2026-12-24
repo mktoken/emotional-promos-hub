@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeProductCommercialName, normalizeProductVariantLabel, resolveProjectedCommercialName } from "./product-variant-label";
+import { normalizeProductCommercialName, normalizeProductVariantLabel, normalizePublicColorLabel, resolveProductVariantLabel, resolveProjectedCommercialName } from "./product-variant-label";
 
 describe("normalizeProductVariantLabel", () => {
   it("preserves readable string variant labels", () => {
@@ -55,5 +55,47 @@ describe("projected commercial names", () => {
     expect(resolveProjectedCommercialName("G4 provider model x", {
       nombre: "Producto", modelo_comercial: "SKU-1",
     }, ["SKU-1"])).toBeNull();
+  });
+});
+
+describe("public variant label resolution", () => {
+  it("uses the named color when the existing label is blank or a provider code", () => {
+    const context = { color_code: "39050", color_nombre: "Verde manzana", variant_value: "39050" };
+    expect(resolveProductVariantLabel("", context)).toBe("Verde manzana");
+    expect(resolveProductVariantLabel("39050", context)).toBe("Verde manzana");
+    expect(resolveProductVariantLabel("Color por confirmar", context)).toBe("Verde manzana");
+  });
+
+  it("keeps an existing named label and leaves a code-only color unknown", () => {
+    const context = { color_code: "39050", color_nombre: null, variant_value: "39050" };
+    expect(resolveProductVariantLabel("Verde", context)).toBe("Verde");
+    expect(resolveProductVariantLabel(null, context)).toBeNull();
+    expect(resolveProductVariantLabel(null, { ...context, variant_value: "Talla M" })).toBe("Talla M");
+  });
+});
+
+describe("public color labels", () => {
+  it("rejects numeric identifiers without needing color_code", () => {
+    for (const value of ["39050", 39050, " COLOR: 39050 ", { nombre: "39050" }, " 39050 "]) {
+      expect(normalizePublicColorLabel(value)).toBeNull();
+    }
+    expect(normalizePublicColorLabel("Azul translúcido")).toBe("Azul translúcido");
+    expect(normalizePublicColorLabel("COLOR: AZUL")).toBe("AZUL");
+    expect(normalizePublicColorLabel("Color por confirmar")).toBeNull();
+  });
+
+  it("prefers a named color and leaves code-only or missing values unknown", () => {
+    expect(resolveProductVariantLabel("39050", {
+      color_nombre: "Verde manzana", variant_value: "39050",
+    })).toBe("Verde manzana");
+    expect(resolveProductVariantLabel(null, {
+      color_code: null, color_nombre: null, variant_value: "39050",
+    })).toBeNull();
+    expect(resolveProductVariantLabel("ABC", {
+      color_code: "ABC", color_nombre: null, variant_value: "ABC",
+    })).toBeNull();
+    expect(resolveProductVariantLabel("Verde", {
+      color_code: "39050", color_nombre: "Azul", variant_value: "39050",
+    })).toBe("Verde");
   });
 });

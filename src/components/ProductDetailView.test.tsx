@@ -589,6 +589,88 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(screen.getAllByText("Stock observado: 7 piezas").length).toBeGreaterThan(0);
   });
 
+  it("no muestra códigos numéricos como color en la proyección del modelo", async () => {
+    rpcMock.mockResolvedValue({
+      data: [{ ...modelRow, variants: [{
+        ...modelRow.variants[0], variant_value: "39050",
+      }] }],
+      error: null,
+    });
+    render(<ProductDetailView productId="product-azu" modelKey="manga" onBack={vi.fn()} onAddToQuote={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("Seleccionado: Color por confirmar")).toBeInTheDocument());
+    expect(screen.queryByText(/Seleccionado: 39050/)).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Color o variante" })).toHaveDisplayValue(/Color por confirmar/);
+    await waitFor(() => expect(priceMock).toHaveBeenCalledWith("product-azu", 100));
+  });
+
+  it("no muestra el identificador como color cuando falta color_code en el contexto", async () => {
+    maybeSingleMock.mockResolvedValue({
+      data: {
+        id: "product-numeric", id_interno: "TEST", sku_base: "TEST",
+        categoria_principal: "Bebidas", datos_generales: { nombre: "Botella de prueba" },
+        variantes: [{ oferta_id: "offer-numeric", color_nombre: "39050" }],
+        imagenes: [], motor_de_personalizacion: null, activo: true, updated_at: null,
+      },
+      error: null,
+    });
+    rpcMock.mockResolvedValue({ data: [{
+      producto_b2b_id: "product-numeric", oferta_id: "offer-numeric",
+      color_nombre: null, color_code: null, variant_value: "39050",
+      display_sku: "TEST", sku_scope: "PRODUCT", material: "PET",
+      stock_status: "disponible", stock_qty: 10,
+    }], error: null });
+    render(<ProductDetailView productId="product-numeric" onBack={vi.fn()} onAddToQuote={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("Seleccionado: Color por confirmar")).toBeInTheDocument());
+    expect(screen.getByRole("combobox", { name: "Color o variante" })).toHaveDisplayValue(/Color por confirmar/);
+    expect(screen.getByText("PET")).toBeInTheDocument();
+    expect(screen.queryByText(/Seleccionado: 39050/)).not.toBeInTheDocument();
+  });
+
+  it("muestra el color nombrado de la oferta y el material explícito del producto", async () => {
+    const legacyProduct = {
+      id: "product-material",
+      id_interno: "TEST",
+      sku_base: "TEST",
+      categoria_principal: "Bebidas",
+      datos_generales: {
+        nombre: "Botella de prueba",
+        descripcion: "Botella. Materiales:&nbsp;PET y polipropileno.",
+      },
+      variantes: [{ oferta_id: "offer-green", color_nombre: "" }],
+      imagenes: [],
+      motor_de_personalizacion: null,
+      activo: true,
+      updated_at: null,
+    };
+    fromMock.mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          maybeSingle: vi.fn().mockResolvedValue({ data: legacyProduct, error: null }),
+        }),
+      }),
+    });
+    rpcMock.mockResolvedValue({
+      data: [{
+        producto_b2b_id: "product-material",
+        oferta_id: "offer-green",
+        display_sku: "TEST",
+        sku_scope: "PRODUCT",
+        variant_value: "39050",
+        color_code: "39050",
+        color_nombre: "Verde manzana",
+        material: null,
+        stock_status: "disponible",
+        stock_qty: 10,
+      }],
+      error: null,
+    });
+    render(<ProductDetailView productId="product-material" onBack={vi.fn()} onAddToQuote={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("Botella de prueba")).toBeInTheDocument());
+    expect(screen.getByText("Seleccionado: Verde manzana")).toBeInTheDocument();
+    expect(screen.getByText("Material del producto")).toBeInTheDocument();
+    expect(screen.getByText("PET y polipropileno")).toBeInTheDocument();
+  });
+
   it("mantiene disponibilidad por confirmar cuando cantidad y estado son inconsistentes", async () => {
     const legacyProduct = {
       id: "product-inconsistent-stock",

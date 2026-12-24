@@ -56,3 +56,31 @@ export function publicProductSpecifications(value: unknown): PublicProductSpecif
     return result ? [{ label, value: result }] : [];
   });
 }
+
+/** Product-level material from curated public fields or an explicit public label. */
+export function publicProductMaterial(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const data = value as Record<string, unknown>;
+  const raw = data.especificaciones_publicas;
+  const specs = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as Record<string, unknown> : {};
+  const valid = (item: unknown): string | null => {
+    if (typeof item !== "string") return null;
+    const candidate = item.trim().replace(/\s+/g, " ");
+    if (!candidate || candidate.length > 120 || /[<>\[\]]|por confirmar|desconocido|^null$/iu.test(candidate)) return null;
+    if (!/\p{L}/u.test(candidate) || packagingContext.test(candidate)) return null;
+    return candidate;
+  };
+  const curated = valid(specs.material ?? specs.materiales);
+  if (curated) return curated;
+  if (typeof data.descripcion !== "string") return null;
+  const description = normalizePublicProductDescription(data.descripcion);
+  const pattern = /(?:^|[.;|\n\r])\s*(material(?:es)?(?:\s+del\s+(?:producto|art[ií]culo))?)\s*:\s*([^.;|\n\r]{1,120})(?=[.;|\n\r]|$)/giu;
+  const found = new Map<string, string>();
+  for (const match of description.matchAll(pattern)) {
+    if (!/\b(?:producto|art[ií]culo)\b/iu.test(match[1]) && packagingContext.test(description)) continue;
+    const candidate = valid(match[2]);
+    if (candidate) found.set(candidate.toLocaleLowerCase("es-MX"), candidate);
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+}

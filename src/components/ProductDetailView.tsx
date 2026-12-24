@@ -1,4 +1,4 @@
-import { normalizePublicProductDescription, publicProductSpecifications } from "@/lib/public-product-specifications";
+import { normalizePublicProductDescription, publicProductMaterial, publicProductSpecifications } from "@/lib/public-product-specifications";
 import { useState, useEffect, useRef } from "react";
 import {
   ChevronLeft,
@@ -24,7 +24,8 @@ import type {
 import { normalizeProductImages } from "@/lib/product-images";
 import {
   normalizeProductCommercialName,
-  normalizeProductVariantLabel,
+  normalizePublicColorLabel,
+  resolveProductVariantLabel,
   resolveProjectedCommercialName,
 } from "@/lib/product-variant-label";
 import {
@@ -158,7 +159,7 @@ const enrichLegacyProductWithVariantContext = (
       ...variant,
       sku_variante: resolvedSku ?? variant.sku_variante,
       clave_variante: resolvedSku ?? variant.clave_variante,
-      color_nombre: variant.color_nombre ?? context.variant_value ?? context.color_nombre,
+      color_nombre: resolveProductVariantLabel(variant.color_nombre, context),
       stock_total: observedStock,
       disponibilidad: observedStatus,
       agregable_a_propuesta: variant.agregable_a_propuesta ?? hasAvailableStock,
@@ -185,7 +186,7 @@ const modelProjectionToProduct = (
       const minimumQuantity =
         normalizePositiveInteger(variant.minimum_quantity) ??
         (variantProductId === projectedDefaultProductId ? normalizePositiveInteger(row.card_moq) : undefined);
-      const normalizedVariantLabel = normalizeProductVariantLabel(variant.variant_value);
+      const normalizedVariantLabel = normalizePublicColorLabel(variant.variant_value);
       const directVariantSku = typeof variant.sku === "string" && variant.sku.trim() ? variant.sku.trim() : null;
       const variantSku =
         directVariantSku ??
@@ -464,7 +465,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
     minimumQuantity?: number;
   };
   const colors: ProductColorWithImages[] = (product?.variantes ?? []).map((v, i) => {
-    const normalizedColorName = normalizeProductVariantLabel(v.color_nombre);
+    const normalizedColorName = normalizePublicColorLabel(v.color_nombre);
     const colorName = normalizedColorName ?? "Color por confirmar";
     return {
       id: `c${i}`,
@@ -561,6 +562,8 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
   };
 
   const material = currentColor.material?.trim() || "Por confirmar con asesor";
+  const productMaterial = publicProductMaterial(modelKey ? publicVariantData : product?.datos_generales);
+  const displayedMaterial = currentColor.material?.trim() || productMaterial || material;
   const availableStock = Number(currentColor.stock ?? 0);
   const observedStockStatus = currentColor.disponibilidad?.trim().toLowerCase();
   const stockStatusIsObserved = ["available", "disponible"].includes(observedStockStatus ?? "");
@@ -1209,8 +1212,8 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 <p className="text-muted-foreground">{productClave || "Por confirmar"}</p>
               </div>
               <div className="bg-card border border-border rounded-2xl p-4">
-                <p className="font-bold text-foreground mb-1">Material</p>
-                <p className="text-muted-foreground">{material}</p>
+                <p className="font-bold text-foreground mb-1">{!currentColor.material?.trim() && productMaterial ? "Material del producto" : "Material"}</p>
+                <p className="text-muted-foreground">{displayedMaterial}</p>
               </div>
               <div className="bg-card border border-border rounded-2xl p-4">
                 <p className="font-bold text-foreground mb-1">Color seleccionado</p>

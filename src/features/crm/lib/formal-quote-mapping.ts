@@ -3,6 +3,8 @@
 // raw_payload, provider_sku ni provider_code.
 
 import type { Database, Json } from "@/integrations/supabase/types";
+import { initialPublicQuoteProductRef, readQuoteVariantIdentity } from "./quote-variant-reference";
+import { normalizePublicMaterial, publicProductMaterial } from "@/lib/public-product-specifications";
 import { calcItemSubtotal } from "@/features/crm/lib/formal-quote-calc";
 
 type ItemInsert = Omit<Database["public"]["Tables"]["formal_quote_items"]["Insert"], "formal_quote_id">;
@@ -40,10 +42,10 @@ export function mapLeadArticulosToItems(raw: unknown): ItemInsert[] {
     const cantidad = Math.max(1, Math.round(toNum(o["cantidad"] ?? o["quantity"] ?? o["qty"], 1)));
 
     // precio_unitario_estimado tiene prioridad (viene del catálogo público)
-    const precio = toNum(
-      o["precio_unitario_estimado"] ?? o["precio_unitario"] ?? o["unit_price"] ?? o["price"] ?? o["precio"],
-      0,
-    );
+    const precio = toNumOrNull(o["precio_unitario_estimado"]) ??
+      toNum(o["precio_unitario"] ?? o["unit_price"] ?? o["price"] ?? o["precio"], 0);
+    const variant = readQuoteVariantIdentity(o);
+    const initialRef = initialPublicQuoteProductRef(o);
 
     const modelo = toStr(o["modelo_comercial"] ?? o["nombre"] ?? o["name"] ?? o["titulo"] ?? o["title"]) ?? "Producto";
 
@@ -80,7 +82,7 @@ export function mapLeadArticulosToItems(raw: unknown): ItemInsert[] {
     );
 
     // Precio y subtotal de referencia que vio el cliente (para comparar en CRM)
-    const precioReferencia = toNumOrNull(o["precio_unitario_estimado"] ?? o["precio_unitario"]);
+    const precioReferencia = toNumOrNull(o["precio_unitario_estimado"]) ?? toNumOrNull(o["precio_unitario"]);
     const subtotalReferencia = toNumOrNull(o["subtotal"]);
 
     const personalizacion = {
@@ -96,7 +98,9 @@ export function mapLeadArticulosToItems(raw: unknown): ItemInsert[] {
             }
           : null,
       compatibilidad: toStr(o["compatibilidad_personalizacion"]),
-      material: toStr(o["material"]),
+      material: normalizePublicMaterial(o["material_variante"]) ??
+        normalizePublicMaterial(o["material"]) ?? publicProductMaterial(o),
+      ...(initialRef ? { __product_ref: initialRef } : {}),
       logo_format: toStr(o["logo_format"]),
       entrega_estimada: toStr(o["entrega_estimada"]),
       muestra_virtual: toBoolOrNull(o["muestra_virtual"]),
@@ -106,6 +110,9 @@ export function mapLeadArticulosToItems(raw: unknown): ItemInsert[] {
         if (typeof v === "number" || typeof v === "string") return v;
         return null;
       })(),
+      oferta_id: variant.offerId,
+      referencia_variante: variant.reference,
+      sku_variante: variant.sku,
       precio_referencia_cliente: precioReferencia,
       subtotal_referencia_cliente: subtotalReferencia,
     };
@@ -122,6 +129,7 @@ export function mapLeadArticulosToItems(raw: unknown): ItemInsert[] {
     return {
       position: idx + 1,
       source: "CATALOG",
+      product_ref_id: typeof initialRef?.ref_id === "string" ? initialRef.ref_id : null,
       clave_producto: toStr(o["clave_producto"] ?? o["clave"] ?? o["sku"]),
       modelo_comercial: modelo,
       descripcion,

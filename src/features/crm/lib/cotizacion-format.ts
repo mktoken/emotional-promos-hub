@@ -1,6 +1,8 @@
 // Whitelist-only helpers to safely surface data from cotizaciones_leads
 // WITHOUT exposing proveedor, costos, márgenes, raw_payload ni provider_sku.
 
+import { readQuoteVariantIdentity, type QuoteVariantIdentity } from "./quote-variant-reference";
+
 export interface ClienteData {
   nombre?: string | null;
   empresa?: string | null;
@@ -51,6 +53,7 @@ export interface ArticuloSafe {
   personalizacion: string | null;
   observation: string | null;
   imagen_url: string | null;
+  variant: QuoteVariantIdentity;
 }
 
 function toNum(v: unknown): number | null {
@@ -95,12 +98,12 @@ export function parseArticulos(raw: unknown): ArticuloSafe[] {
     return {
       nombre: toStr(o["nombre"] ?? o["name"] ?? o["titulo"] ?? o["title"]),
       cantidad: toNum(o["cantidad"] ?? o["quantity"] ?? o["qty"]),
-      precio_unitario: toNum(
-        o["precio_unitario"] ?? o["price"] ?? o["unit_price"] ?? o["precio"],
-      ),
+      precio_unitario: toNum(o["precio_unitario_estimado"]) ??
+        toNum(o["precio_unitario"] ?? o["price"] ?? o["unit_price"] ?? o["precio"]),
       subtotal: toNum(o["subtotal"] ?? o["total"] ?? o["importe"]),
       personalizacion,
       observation,
+      variant: readQuoteVariantIdentity(o),
       imagen_url: toStr(o["imagen_url"] ?? o["image"] ?? o["image_url"] ?? o["imagen"]),
     };
   });

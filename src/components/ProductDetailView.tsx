@@ -18,7 +18,6 @@ import { supabase } from "@/integrations/supabase/client";
 import type {
   ProductColor,
   PersonalizationCapabilities,
-  PersonalizationOptionKey,
   PersonalizationOptionRule,
 } from "@/data/mockData";
 import { normalizeProductImages } from "@/lib/product-images";
@@ -51,7 +50,8 @@ import {
   isValidQuoteQuantity,
   type PublicPriceQuote,
 } from "@/features/catalog/lib/public-product-price";
-import type { NewQuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
+import { normalizeVariantOfferId, resolveSingleVariantOfferId } from "@/features/quotes/lib/variant-identity";
+import { PUBLIC_PERSONALIZATION_RULES, type NewQuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
 
 
 interface ProductDetailViewProps {
@@ -84,6 +84,9 @@ interface ProductoB2B {
   variantes: Array<{
     producto_b2b_id?: string;
     oferta_id?: string;
+    variant_identity_value?: string | null;
+    variant_identity_sku?: string | null;
+    offer_resolution?: string | null;
     sku_variante?: string;
     clave_variante?: string;
     color_nombre?: unknown;
@@ -216,6 +219,10 @@ const modelProjectionToProduct = (
         (variantProductId && variantProductId === projectedDefaultProductId ? row.selected_variant_sku : null);
       return {
         producto_b2b_id: variantProductId,
+        oferta_id: variant.oferta_id ?? undefined,
+        variant_identity_value: variant.variant_value ?? null,
+        variant_identity_sku: variant.sku ?? null,
+        offer_resolution: variant.offer_resolution ?? null,
         sku_variante: variantSku ?? undefined,
         clave_variante: variantSku ?? undefined,
         color_nombre: normalizedVariantLabel ?? "Color por confirmar",
@@ -291,22 +298,6 @@ const PUBLIC_PERSONALIZATION_OPTIONS: Array<{
   },
 ];
 
-const FALLBACK_PERSONALIZATION_RULES: Pick<
-  Record<PersonalizationOptionKey, PersonalizationOptionRule>,
-  "none" | "advisor_review"
-> = {
-  none: {
-    label: "Sin personalización",
-    status: "allowed",
-    message: "Cotizaremos el producto sin impresión ni grabado.",
-  },
-  advisor_review: {
-    label: "Con mi logo",
-    status: "manual_review",
-    message: "El asesor confirmará la técnica, viabilidad y costo según el producto y tu logo.",
-  },
-};
-
 const PERSONALIZATION_STATUS_META: Record<string, { label: string; className: string }> = {
   allowed: {
     label: "Disponible",
@@ -332,6 +323,7 @@ const PERSONALIZATION_STATUS_META: Record<string, { label: string; className: st
 
 export default function ProductDetailView({ productId, modelKey, variantSku, onBack, onAddToQuote }: ProductDetailViewProps) {
   const [product, setProduct] = useState<ProductoB2B | null>(null);
+  const [resolvedOffer, setResolvedOffer] = useState<{ key: string; id?: string } | null>(null);
   const [projectedSpecs, setProjectedSpecs] = useState<{ id: string; value: unknown } | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
@@ -446,7 +438,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
     });
 
   const getPersonalizationRule = (key: "none" | "advisor_review"): PersonalizationOptionRule =>
-    FALLBACK_PERSONALIZATION_RULES[key];
+    PUBLIC_PERSONALIZATION_RULES[key];
 
   const getPersonalizationStatus = (status?: string) =>
     PERSONALIZATION_STATUS_META[status || "allowed"] ?? {
@@ -523,6 +515,36 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
     return normalizePublicVariantReference(variant.variant_reference);
   });
   const currentVariantReference = variantReferences[selectedColorIndex];
+  const selectedVariant = product?.variantes?.[selectedColorIndex];
+  const directOfferId = normalizeVariantOfferId(selectedVariant?.oferta_id);
+  const sameProductVariantCount = (product?.variantes ?? []).filter(
+    (variant) => (variant.producto_b2b_id ?? product?.id) === currentVariantProductId,
+  ).length;
+  const needsOfferLookup = selectedVariant?.offer_resolution === "exact_offer_resolved" && !directOfferId;
+  const offerLookupKey = JSON.stringify([
+    modelKey, currentVariantProductId, selectedColorIndex, selectedVariant?.offer_resolution, selectedVariant?.variant_identity_value,
+    selectedVariant?.variant_identity_sku,
+  ]);
+  const identityRequired = Boolean(
+    selectedVariant?.oferta_id || needsOfferLookup || sameProductVariantCount > 1 ||
+    (!modelKey && selectedVariant),
+  );
+  const currentOfferId = directOfferId ?? (resolvedOffer?.key === offerLookupKey ? resolvedOffer.id : undefined);
+
+  useEffect(() => {
+    if (!needsOfferLookup || !currentVariantProductId) return;
+    let active = true;
+    supabase.rpc("get_public_model_variant_offer_identity_v1", {
+      p_model_key: modelKey ?? "",
+      p_producto_b2b_id: currentVariantProductId,
+      p_variant_sku: selectedVariant?.variant_identity_sku ?? null,
+      p_variant_value: selectedVariant?.variant_identity_value ?? null,
+    }).then(({ data, error }) => {
+      if (active) setResolvedOffer({ key: offerLookupKey, id: error ? undefined : resolveSingleVariantOfferId(data) });
+    }, () => { if (active) setResolvedOffer({ key: offerLookupKey }); });
+    return () => { active = false; };
+  }, [needsOfferLookup, currentVariantProductId, offerLookupKey, sameProductVariantCount,
+      selectedVariant?.variant_identity_value, selectedVariant?.variant_identity_sku, modelKey]);
   const productClave = (currentColor.claveVariante?.trim() || productBaseClave).trim();
 
   useEffect(() => {
@@ -568,7 +590,6 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
     selectedIndex: safeSelectedIndex,
     failedUrls: failedGalleryImageUrls,
   });
-  const mainImage = galleryImages[safeSelectedIndex] ?? null;
 
   useEffect(() => {
     setFailedGalleryImageUrls(new Set());
@@ -677,6 +698,8 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
               ? "No disponible para cotización"
               : priceStatus === "below_minimum"
                 ? "Ajusta la cantidad mínima"
+                : identityRequired && !currentOfferId
+                  ? "Variante por confirmar"
                 : canAddToProposal && priceReady
                   ? "Agregar a mi solicitud"
                   : "Consultar disponibilidad";
@@ -684,7 +707,8 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
   const stockLabel = hasReportedStock
     ? `Stock observado: ${availableStock.toLocaleString("es-MX")} piezas`
     : "Disponibilidad por confirmar";
-  const canSubmitSelection = canAddToProposal && priceReady && !priceLoading && !priceError && !priceBlocked;
+  const canSubmitSelection = canAddToProposal && priceReady && !priceLoading && !priceError && !priceBlocked &&
+    (!identityRequired || Boolean(currentOfferId));
   const canRetryPrice = canAddToProposal && priceError;
 
   useEffect(() => {
@@ -745,6 +769,9 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
       modeloComercial: productName,
       descripcionComercial: productDesc || undefined,
       color: currentColor,
+      variantReference: currentVariantReference ?? undefined,
+      variantOfferId: currentOfferId,
+      variantIdentityRequired: identityRequired,
       quantity,
       logoFormat: selectedPersonalization,
       personalizacionSolicitadaCliente: {
@@ -760,7 +787,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
       // Última estimación autoritativa conocida; el servidor recalcula al enviar.
       pricing: activePriceQuote,
       hasVirtualSample: false,
-      imageUrl: mainImage ?? undefined,
+      imageUrl: trustedImageCandidates.find((url) => !failedGalleryImageUrls.has(url)),
       entregaEstimada: deliveryEstimate,
       personalizacionPublica: personalizationText,
       material,
@@ -1202,6 +1229,13 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 </div>
               </div>
 
+              {identityRequired && !currentOfferId && (
+                <p role="status" className="mb-3 text-sm text-muted-foreground">
+                  {needsOfferLookup && resolvedOffer?.key !== offerLookupKey
+                    ? "Confirmando la identidad de la variante..."
+                    : "No pudimos identificar esta variante. Elige otra opción o vuelve al catálogo."}
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   onClick={handlePrimaryAction}

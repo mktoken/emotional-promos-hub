@@ -8323,6 +8323,15 @@ export type Database = {
           tax_included: boolean
         }[]
       }
+      get_public_model_variant_offer_identity_v1: {
+        Args: {
+          p_model_key: string
+          p_producto_b2b_id: string
+          p_variant_sku: string | null
+          p_variant_value: string | null
+        }
+        Returns: { oferta_id: string }[]
+      }
       get_public_product_variant_context_v1: {
         Args: { p_producto_b2b_id: string }
         Returns: {

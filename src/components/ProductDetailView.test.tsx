@@ -278,7 +278,7 @@ describe("ProductDetailView PDP simplificada", () => {
       sku_base: null,
       categoria_principal: "Escritura",
       datos_generales: { nombre: "GOMA" },
-      variantes: [{ oferta_id: "offer-goma", color_nombre: "BLANCO" }],
+      variantes: [{ oferta_id: "00000000-0000-0000-0000-000000000014", color_nombre: "BLANCO" }],
       imagenes: [],
       motor_de_personalizacion: null,
       activo: true,
@@ -296,7 +296,7 @@ describe("ProductDetailView PDP simplificada", () => {
       data: [
         {
           producto_b2b_id: "product-goma",
-          oferta_id: "offer-goma",
+          oferta_id: "00000000-0000-0000-0000-000000000014",
           display_sku: "O 014",
           sku_scope: "PRODUCT",
           variant_value: "BLANCO",
@@ -636,7 +636,7 @@ describe("ProductDetailView PDP simplificada", () => {
     const variantCodes = ["39294", "39057", "39312", "39050", "39053", "39052"];
     const stockByIndex = [14, 22, 33, 41, 52, 63];
     const imageByIndex = variantCodes.map((code) => `https://images.example/t538-${code}.webp`);
-    const offerByCode = new Map(variantCodes.map((code) => [code, `offer-${code}`]));
+    const offerByCode = new Map(variantCodes.map((code) => [code, `00000000-0000-0000-0000-0000000${code}`]));
     const legacyProduct = {
       id: productId,
       id_interno: productSku,
@@ -648,7 +648,7 @@ describe("ProductDetailView PDP simplificada", () => {
         color_nombre: code,
         imagen_url: imageByIndex[index],
       })),
-      imagenes: [],
+      imagenes: ["https://images.example/t538-shared.webp"],
       motor_de_personalizacion: null,
       activo: true,
       updated_at: null,
@@ -698,12 +698,19 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(screen.getAllByText(`Stock observado: ${stockByIndex[2]} piezas`).length).toBeGreaterThan(0);
     expect(screen.getByText(`SKU de producto: ${productSku}`)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Ver imagen 2 de 2" }));
+    expect(screen.getByRole("img", { name: "Botella Hawaii-Maui" }))
+      .toHaveAttribute("data-image", "https://images.example/t538-shared.webp");
     await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
     expect(onAddToQuote).toHaveBeenCalledWith(
       expect.objectContaining({
         productId,
         sku: productSku,
+        variantReference: "39312",
+        variantOfferId: offerByCode.get("39312"),
+        variantIdentityRequired: true,
+        imageUrl: imageByIndex[2],
         quantity: 100,
         pricing: expect.objectContaining({ unitPriceBeforeTaxMxn: 12, requestedQuantity: 100 }),
         color: expect.objectContaining({ id: "c2", name: "Color por confirmar", stock: stockByIndex[2] }),
@@ -808,4 +815,49 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(screen.getAllByText("Disponibilidad por confirmar").length).toBeGreaterThan(0);
     expect(screen.queryByText("Stock observado: 12 piezas")).not.toBeInTheDocument();
   });
+  it("resuelve la oferta exacta del modelo y bloquea una identidad ambigua", async () => {
+    const productId = "84b25154-2f84-42e8-8cdb-7f90c39480c5";
+    const first = "00000000-0000-0000-0000-000000039294";
+    const second = "00000000-0000-0000-0000-000000039057";
+    const projected = {
+      ...modelRow, model_key: "T538", default_producto_b2b_id: productId,
+      selected_variant_sku: "T538-T521",
+      variants: ["39294", "39057"].map((value, index) => ({
+        producto_b2b_id: productId, sku: "T538-T521", variant_value: value,
+        offer_resolution: "exact_offer_resolved", public_eligible: true,
+        stock_qty: 14 + index, stock_status: "available",
+      })),
+    };
+    let ambiguous = false;
+    rpcMock.mockImplementation(async (name: string, args: { p_variant_value?: string }) => {
+      if (name === "get_model_projection_detail_v1") return { data: [projected], error: null };
+      if (name === "get_public_model_variant_offer_identity_v1") return {
+        data: ambiguous ? [{ oferta_id: first }, { oferta_id: second }]
+          : [{ oferta_id: args.p_variant_value === "39057" ? second : first }],
+        error: null,
+      };
+      throw new Error("RPC inesperada");
+    });
+    const onAddToQuote = vi.fn();
+    const view = render(<ProductDetailView productId={productId} modelKey="T538"
+      onBack={vi.fn()} onAddToQuote={onAddToQuote} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
+    expect(onAddToQuote).toHaveBeenLastCalledWith(expect.objectContaining({ productId, variantOfferId: first }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Color o variante" }), { target: { value: "1" } });
+    await waitFor(() => expect(rpcMock).toHaveBeenCalledWith("get_public_model_variant_offer_identity_v1", {
+      p_model_key: "T538", p_producto_b2b_id: productId, p_variant_sku: "T538-T521", p_variant_value: "39057",
+    }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
+    expect(onAddToQuote).toHaveBeenLastCalledWith(expect.objectContaining({
+      productId, variantOfferId: second, variantReference: "39057",
+    }));
+    view.unmount();
+    ambiguous = true;
+    render(<ProductDetailView productId={productId} modelKey="T538" onBack={vi.fn()} onAddToQuote={onAddToQuote} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Variante por confirmar" })).toBeDisabled());
+    expect(onAddToQuote).toHaveBeenCalledTimes(2);
+  });
+
 });

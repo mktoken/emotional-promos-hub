@@ -106,6 +106,21 @@ describe("public description text", () => {
 });
 
 describe("public product material", () => {
+  it("preserves valid alternative material lists", () => {
+    expect(publicProductMaterial({
+      especificaciones_publicas: { material: "N/A", materiales: ["PET", "", "Acero", null] },
+    })).toBe("PET, Acero");
+  });
+  it("uses the alternate material when the primary value is empty or invalid", () => {
+    for (const material of ["", "  ", null, 42, "Por confirmar", "<invalid>"]) {
+      expect(publicProductMaterial({
+        especificaciones_publicas: { material, materiales: "Acero inoxidable" },
+      })).toBe("Acero inoxidable");
+    }
+    expect(publicProductMaterial({
+      especificaciones_publicas: { material: "PET", materiales: "Acero inoxidable" },
+    })).toBe("PET");
+  });
   it("reads an explicit product description label and gives curated values priority", () => {
     const descripcion = "Botella. Materiales:&nbsp;PET y polipropileno. Atención al manejo.";
     expect(publicProductMaterial({ descripcion })).toBe("PET y polipropileno");

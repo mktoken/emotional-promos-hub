@@ -37,6 +37,7 @@ export interface QuoteRequestItemPersonalization {
 export interface QuoteRequestItem {
   product_id: string;
   quantity: number;
+  variant_offer_id?: string;
   color?: string | QuoteRequestItemColor;
   personalization?: QuoteRequestItemPersonalization;
   observation?: string;
@@ -105,6 +106,10 @@ export type QuoteSubmissionErrorKind =
   | "rate_limit_exceeded"
   | "product_below_minimum"
   | "product_unavailable"
+  | "invalid_variant_offer_id"
+  | "variant_not_available"
+  | "variant_availability_unconfirmed"
+  | "variant_selection_required"
   | "idempotency_key_conflict"
   | "invalid_contact_name"
   | "invalid_contact_company"
@@ -122,6 +127,10 @@ const ERROR_MESSAGES: Record<QuoteSubmissionErrorKind, string> = {
   product_below_minimum:
     "Uno de los productos requiere una cantidad mínima mayor. Revisa los productos seleccionados.",
   product_unavailable: "Uno de los productos ya no está disponible para cotización.",
+  invalid_variant_offer_id: "Una referencia de variante no es válida. Vuelve a seleccionarla.",
+  variant_not_available: "Una variante ya no está disponible para este producto. Vuelve a seleccionarla.",
+  variant_availability_unconfirmed: "La disponibilidad de una variante está por confirmar. Revisa la selección antes de enviar.",
+  variant_selection_required: "Selecciona de nuevo la variante exacta de cada producto.",
   idempotency_key_conflict: "La solicitud cambió desde el intento anterior. Revisa los datos y vuelve a enviarla.",
   invalid_contact_name: "Ingresa un nombre válido.",
   invalid_contact_company: "Ingresa una empresa válida.",
@@ -138,6 +147,10 @@ const ERROR_KINDS: readonly QuoteSubmissionErrorKind[] = [
   "rate_limit_exceeded",
   "product_below_minimum",
   "product_unavailable",
+  "invalid_variant_offer_id",
+  "variant_not_available",
+  "variant_availability_unconfirmed",
+  "variant_selection_required",
   "idempotency_key_conflict",
   "invalid_contact_name",
   "invalid_contact_company",

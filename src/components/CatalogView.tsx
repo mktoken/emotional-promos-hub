@@ -104,6 +104,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
   const productsTopRef = useRef<HTMLDivElement | null>(null);
   const prevSearchRef = useRef<string | null>(null);
   const loadedSearchRef = useRef<string | null>(null);
+  const productRequestRef = useRef(0);
   const autoOpenedCategoriesRef = useRef(false);
 
   // Actualizar params conservando view=catalog
@@ -213,6 +214,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
   // Fetch productos con paginación numerada
   const fetchProducts = useCallback(async () => {
     const requestSearch = window.location.search;
+    const requestId = ++productRequestRef.current;
 
     setLoadingList(true);
     setErrorList(null);
@@ -285,21 +287,26 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
           // A failed optional name lookup must not block the catalog.
         }
       }
+      if (requestId !== productRequestRef.current) return;
       const total = rows.length > 0 ? Number(rows[0].total_count ?? 0) : 0;
       setTotalCount(total);
       setProducts(rows);
     } catch (err) {
+      if (requestId !== productRequestRef.current) return;
       setErrorList(err instanceof Error ? err.message : "Error cargando catálogo");
       setProducts([]);
       setTotalCount(0);
     } finally {
-      loadedSearchRef.current = requestSearch;
-      setLoadingList(false);
+      if (requestId === productRequestRef.current) {
+        loadedSearchRef.current = requestSearch;
+        setLoadingList(false);
+      }
     }
   }, [q, selectedCategorySlug, selectedSubcategorySlug, ecoOnly, page]);
 
   useEffect(() => {
     fetchProducts();
+    return () => { productRequestRef.current += 1; };
   }, [fetchProducts]);
 
   // Scroll: restaurar posición si volvemos con la misma URL.

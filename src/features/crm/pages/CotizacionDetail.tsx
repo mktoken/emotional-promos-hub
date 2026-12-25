@@ -37,6 +37,7 @@ import {
 } from "@/features/crm/hooks/useCotizaciones";
 import { useCompanySettings } from "@/features/crm/hooks/useCompanySettings";
 import { useFormalQuoteByLead, logFormalQuoteEvent } from "@/features/crm/hooks/useFormalQuotes";
+import { QuoteVariantReference } from "@/features/crm/components/QuoteVariantReference";
 import { mapLeadArticulosToItems } from "@/features/crm/lib/formal-quote-mapping";
 import {
   resolveContact,
@@ -528,6 +529,7 @@ export default function CotizacionDetail() {
                   <p className="text-xs text-muted-foreground">
                     {it.cantidad ?? "?"} × {formatMoney(it.precio_unitario)}
                   </p>
+                  <QuoteVariantReference variant={it.variant} />
                   {it.personalizacion && (
                     <p className="text-xs text-muted-foreground mt-0.5 truncate">{it.personalizacion}</p>
                   )}

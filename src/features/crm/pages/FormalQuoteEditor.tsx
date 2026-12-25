@@ -56,6 +56,8 @@ import { usePrintRules } from "@/features/crm/hooks/usePrintRules";
 import { calcPrintEngine, suggestPrintMethod, type PrintEngineResult } from "@/features/crm/lib/print-engine";
 import type { Json } from "@/integrations/supabase/types";
 import { FormalQuotePrintJobsSection } from "@/features/crm/components/FormalQuotePrintJobsSection";
+import { QuoteVariantReference } from "@/features/crm/components/QuoteVariantReference";
+import { hasQuoteProductLink, isSameQuoteProduct, linkQuoteProduct, priceOnQuoteProductLink, readQuoteVariantIdentity, unlinkQuoteProduct } from "@/features/crm/lib/quote-variant-reference";
 import { QuoteItemPrintConfigurator } from "@/features/crm/components/QuoteItemPrintConfigurator";
 import { buildGmailUrl, buildWaUrl } from "@/features/crm/lib/contact-defaults";
 import {
@@ -1488,7 +1490,7 @@ function getItemSummaryLabel(item: FormalQuoteItemRow): string {
   return [`#${item.position}`, clave ? `Clave ${clave}` : null, name, `${qty} pzas`].filter(Boolean).join(" · ");
 }
 
-function ItemEditor({
+export function ItemEditor({
   formalQuoteId,
   item,
   disabled,
@@ -1536,7 +1538,14 @@ function ItemEditor({
 
   const handleQtyCommit = (nQty: number) => {
     const patch: Partial<FormalQuoteItemRow> = { cantidad: nQty };
-    if (productRef) {
+    const variant = readQuoteVariantIdentity(pz);
+    if (variant.offerId || variant.reference || variant.sku) {
+      if (nQty !== Number(item.cantidad)) {
+        toast.message("Revisa el precio de la variante", {
+          description: "El precio de búsqueda del producto no confirma el precio de esta oferta para la nueva cantidad.",
+        });
+      }
+    } else if (productRef) {
       const priced = pickPriceForQty(productRef, nQty);
       if (priced && Number.isFinite(priced.unit_price_mxn) && priced.unit_price_mxn > 0) {
         patch.precio_unitario = Math.round(priced.unit_price_mxn * 100) / 100;
@@ -1601,45 +1610,43 @@ function ItemEditor({
         onApply={(match) => {
           const qty = Number(local.cantidad ?? 1) || 1;
           const priced = pickPriceForQty(match, qty);
-          const pzBase = (local.personalizacion ?? null) as Record<string, unknown> | null;
-          const nextPz = {
-            ...(pzBase ?? {}),
-            __product_ref: {
-              source: match.source,
-              ref_id: match.ref_id,
-              id_interno: match.id_interno,
-              sku_base: match.sku_base,
-              precio_desde_mxn: match.precio_desde_mxn,
-              has_scales: match.has_scales,
-              scales: match.scales,
-            },
-          };
+          const sameProduct = isSameQuoteProduct(local.personalizacion, match) &&
+            (!local.product_ref_id || local.product_ref_id === match.ref_id);
+          // A contradictory stored column invalidates the old variant identity too.
+          const nextPz = linkQuoteProduct(
+            sameProduct ? local.personalizacion : unlinkQuoteProduct(local.personalizacion), match,
+          );
           const patch: Partial<FormalQuoteItemRow> = {
-            clave_producto: match.id_interno ?? match.sku_base ?? local.clave_producto,
-            modelo_comercial: match.nombre ?? local.modelo_comercial,
-            descripcion: cleanText(local.descripcion) ?? match.descripcion ?? local.descripcion,
-            imagen_url: local.imagen_url ?? match.imagen_url,
-            color: local.color ?? match.color_default,
+            product_ref_id: match.ref_id,
+            clave_producto: sameProduct && local.clave_producto
+              ? local.clave_producto : match.id_interno ?? match.sku_base ?? null,
+            modelo_comercial: match.nombre ?? (sameProduct ? local.modelo_comercial : null) ??
+              match.id_interno ?? match.sku_base ?? "Producto",
+            descripcion: sameProduct ? local.descripcion ?? match.descripcion : match.descripcion,
+            imagen_url: sameProduct ? local.imagen_url ?? match.imagen_url : match.imagen_url,
+            color: sameProduct ? local.color ?? match.color_default : match.color_default,
             unidad: local.unidad ?? match.unidad ?? "PZA",
             source: "CATALOG",
             personalizacion: nextPz as unknown as FormalQuoteItemRow["personalizacion"],
           };
-          if (priced && priced.unit_price_mxn > 0) {
-            patch.precio_unitario = Math.round(priced.unit_price_mxn * 100) / 100;
-          }
+          // A search result may carry a product-level price instead of the selected offer price.
+          const nextPrice = priceOnQuoteProductLink(sameProduct, priced?.unit_price_mxn);
+          if (nextPrice !== undefined) patch.precio_unitario = nextPrice;
           setLocal({ ...local, ...patch });
           commit(patch);
           toast.success("Producto vinculado y prellenado");
+          if (!sameProduct && nextPrice === 0) {
+            toast.message("Precio por confirmar", { description: "Captura el precio antes de emitir la cotización." });
+          }
           if (!match.has_scales) {
             toast.message("Sin escala automática para este producto");
           }
         }}
         onUnlink={() => {
-          const pzBase = (local.personalizacion ?? null) as Record<string, unknown> | null;
-          if (!pzBase || !("__product_ref" in pzBase)) return;
-          const { __product_ref: _r, ...rest } = pzBase;
-          void _r;
+          const rest = unlinkQuoteProduct(local.personalizacion);
           const patch: Partial<FormalQuoteItemRow> = {
+            product_ref_id: null,
+            clave_producto: null,
             personalizacion: rest as unknown as FormalQuoteItemRow["personalizacion"],
           };
           setLocal({ ...local, ...patch });
@@ -1648,6 +1655,7 @@ function ItemEditor({
         }}
       />
 
+      <QuoteVariantReference variant={readQuoteVariantIdentity(pz)} />
       <div className="grid sm:grid-cols-2 gap-2">
         <div>
           <Label>Modelo comercial</Label>
@@ -1883,7 +1891,7 @@ function PeRow({ k, v, strong, raw }: { k: string; v: number; strong?: boolean; 
   );
 }
 
-function ProductLookupPanel({
+export function ProductLookupPanel({
   item,
   productRef,
   disabled,
@@ -1896,6 +1904,7 @@ function ProductLookupPanel({
   onApply: (match: SafeProductMatch) => void;
   onUnlink: () => void;
 }) {
+  const canUnlink = Boolean(productRef || item.product_ref_id) || hasQuoteProductLink(item.personalizacion);
   const [query, setQuery] = useState<string>(cleanText(item.clave_producto) ?? cleanText(item.modelo_comercial) ?? "");
   const [results, setResults] = useState<SafeProductMatch[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -1952,7 +1961,7 @@ function ProductLookupPanel({
           {searching && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
           Buscar
         </Button>
-        {productRef && (
+        {canUnlink && (
           <Button size="sm" variant="ghost" onClick={onUnlink} disabled={disabled}>
             Desvincular
           </Button>

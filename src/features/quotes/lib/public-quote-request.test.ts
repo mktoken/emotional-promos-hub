@@ -85,6 +85,8 @@ describe("public-quote-request", () => {
     "rate_limit_exceeded",
     "product_below_minimum",
     "product_unavailable",
+    "variant_not_available",
+    "variant_availability_unconfirmed",
     "idempotency_key_conflict",
   ] as const)("mapea %s", (kind) => {
     expect(toQuoteSubmissionError(new Error(kind))).toMatchObject({ kind });

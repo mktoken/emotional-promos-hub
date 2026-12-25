@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { MessageCircle } from "lucide-react";
+import { toast } from "sonner";
 import HomeHeader from "@/components/home/HomeHeader";
 import LandingView from "@/components/LandingView";
 import CatalogView from "@/components/CatalogView";
@@ -8,27 +9,20 @@ import ProductDetailView from "@/components/ProductDetailView";
 import QuoteCartView from "@/components/QuoteCartView";
 import ProjectBriefView from "@/components/ProjectBriefView";
 import AssistantWidget from "@/features/assistant/components/AssistantWidget";
-import type { QuoteSelectionItem, NewQuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
+import { addQuoteSelection, quoteLineKey, type QuoteSelectionItem, type NewQuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
+import { loadQuoteCart, saveQuoteCart, MAX_QUOTE_LINES } from "@/features/quotes/lib/quote-cart-storage";
 
 type ViewType = "landing" | "catalog" | "pdp" | "cart" | "brief";
 
 const createCartId = () => Date.now() + Math.floor(Math.random() * 1_000_000);
-
-const getQuoteLineKey = (item: NewQuoteSelectionItem | QuoteSelectionItem) =>
-  [
-    item.productId,
-    item.claveProducto || item.sku || "",
-    item.color?.claveVariante || item.color?.id || item.color?.name || "",
-    item.logoFormat || "",
-    item.personalizacionSugeridaEconomica?.incluida ? item.personalizacionSugeridaEconomica.tipo : "",
-  ].join("|");
 
 const SCROLL_KEY_PREFIX = "catalog-scroll:";
 
 export default function Index() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [quoteCart, setQuoteCart] = useState<QuoteSelectionItem[]>([]);
+  const [quoteCart, setQuoteCart] = useState<QuoteSelectionItem[]>(loadQuoteCart);
+  useEffect(() => { saveQuoteCart(quoteCart); }, [quoteCart]);
 
   const viewParam = searchParams.get("view");
   const currentView: ViewType =
@@ -47,44 +41,20 @@ export default function Index() {
   );
 
   const addToQuote = (item: NewQuoteSelectionItem) => {
-    setQuoteCart((prev) => {
-      const newItem: QuoteSelectionItem = { ...item, cartId: createCartId() };
-      const newItemKey = getQuoteLineKey(newItem);
-      const existingIndex = prev.findIndex((existingItem) => getQuoteLineKey(existingItem) === newItemKey);
-
-      if (existingIndex === -1) {
-        return [...prev, newItem];
-      }
-
-      return prev.map((existingItem, index) => {
-        if (index !== existingIndex) return existingItem;
-
-        const combinedQuantity = Math.min(existingItem.quantity + item.quantity, 1_000_000);
-
-        return {
-          ...existingItem,
-          quantity: combinedQuantity,
-          // La cantidad combinada invalida el precio previo: se reconsulta al servidor.
-          pricing: null,
-          imageUrl: item.imageUrl ?? existingItem.imageUrl,
-          entregaEstimada: item.entregaEstimada ?? existingItem.entregaEstimada,
-          personalizacionPublica: item.personalizacionPublica ?? existingItem.personalizacionPublica,
-          personalizacionSolicitadaCliente:
-            item.personalizacionSolicitadaCliente ?? existingItem.personalizacionSolicitadaCliente,
-          personalizacionSugeridaEconomica:
-            item.personalizacionSugeridaEconomica ?? existingItem.personalizacionSugeridaEconomica,
-          requiereRevisionTecnica: item.requiereRevisionTecnica ?? existingItem.requiereRevisionTecnica,
-          personalizationCompatibilityNote:
-            item.personalizationCompatibilityNote ?? existingItem.personalizationCompatibilityNote,
-          material: item.material ?? existingItem.material,
-        };
-      });
-    });
+    if (quoteCart.length >= MAX_QUOTE_LINES && !quoteCart.some((line) => quoteLineKey(line) === quoteLineKey(item))) {
+      toast.error("La solicitud admite hasta 50 líneas. Quita una para agregar otra.");
+      return;
+    }
+    setQuoteCart((prev) => addQuoteSelection(prev, { ...item, cartId: createCartId() }));
     setView("cart");
   };
 
   const removeFromQuote = (cartId: number) => {
     setQuoteCart((prev) => prev.filter((item) => item.cartId !== cartId));
+  };
+
+  const changeQuoteQuantity = (cartId: number, quantity: number) => {
+    setQuoteCart((prev) => prev.map((item) => item.cartId === cartId ? { ...item, quantity, pricing: null } : item));
   };
 
   const openProduct = (productId: string, modelKey?: string | null, variantSku?: string | null) => {
@@ -206,11 +176,25 @@ export default function Index() {
         <QuoteCartView
           cart={quoteCart}
           onRemove={removeFromQuote}
+          onQuantityChange={changeQuoteQuantity}
           onBack={() => setView("catalog")}
           onSubmitted={() => setQuoteCart([])}
         />
       )}
-
+      <div className={currentView === "cart" ? "flex items-center justify-center gap-3 py-4 max-sm:[&>button]:static sm:block sm:py-0" : "contents"}>
+        {currentView !== "landing" && (
+          <a
+            href="https://wa.me/5215530311686"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Contactar por WhatsApp"
+            className={`${currentView === "cart" ? "static sm:fixed" : "fixed"} bottom-6 right-6 z-50 bg-[#25D366] text-white p-4 rounded-full shadow-[0_10px_25px_rgba(37,211,102,0.5)] hover:scale-110 active:scale-95 transition-all flex items-center justify-center`}
+          >
+            <MessageCircle size={32} />
+          </a>
+        )}
+        {currentView !== "landing" && currentView !== "brief" && <AssistantWidget />}
+      </div>
 
       {/* Footer Corporativo */}
       <footer className="bg-foreground text-background py-8 px-4">
@@ -246,20 +230,6 @@ export default function Index() {
         </div>
       </footer>
 
-      {/* Botón Flotante WhatsApp */}
-      {currentView !== "landing" && (
-        <a
-          href="https://wa.me/5215530311686"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="fixed bottom-6 right-6 z-50 bg-[#25D366] text-white p-4 rounded-full shadow-[0_10px_25px_rgba(37,211,102,0.5)] hover:scale-110 active:scale-95 transition-all flex items-center justify-center"
-        >
-          <MessageCircle size={32} />
-        </a>
-      )}
-
-      {/* Asistente virtual */}
-      {currentView !== "landing" && currentView !== "brief" && <AssistantWidget />}
     </div>
   );
 }

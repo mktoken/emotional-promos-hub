@@ -56,3 +56,39 @@ export function publicProductSpecifications(value: unknown): PublicProductSpecif
     return result ? [{ label, value: result }] : [];
   });
 }
+
+/** Accepts meaningful material names only, without inventing a material for missing data. */
+export function normalizePublicMaterial(item: unknown): string | null {
+  if (typeof item !== "string") return null;
+  const candidate = item.trim().replace(/\s+/g, " ");
+  if (!candidate || candidate.length > 120 || /[<>\[\]]|por confirmar|por definir|desconocido|sin informaci[oó]n|sin datos|no disponible/iu.test(candidate)) return null;
+  if (/^(?:null|undefined|unknown|n\/a|n\/d|no aplica|pendiente|s\/d|n\.?a\.?)$/iu.test(candidate)) return null;
+  if (!/\p{L}/u.test(candidate) || packagingContext.test(candidate)) return null;
+  return candidate;
+}
+
+/** Product-level material from curated public fields or an explicit public label. */
+export function publicProductMaterial(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const data = value as Record<string, unknown>;
+  const raw = data.especificaciones_publicas;
+  const specs = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as Record<string, unknown> : {};
+  const alternateMaterials = Array.isArray(specs.materiales)
+    ? [...new Set(specs.materiales.map(normalizePublicMaterial).filter((item): item is string => Boolean(item)))]
+    : [];
+  const joinedMaterials = alternateMaterials.join(", ");
+  const curated = normalizePublicMaterial(specs.material) ?? normalizePublicMaterial(specs.materiales) ??
+    (joinedMaterials.length <= 120 ? normalizePublicMaterial(joinedMaterials) : alternateMaterials[0] ?? null);
+  if (curated) return curated;
+  if (typeof data.descripcion !== "string") return null;
+  const description = normalizePublicProductDescription(data.descripcion);
+  const pattern = /(?:^|[.;|\n\r])\s*(material(?:es)?(?:\s+del\s+(?:producto|art[ií]culo))?)\s*:\s*([^.;|\n\r]{1,120})(?=[.;|\n\r]|$)/giu;
+  const found = new Map<string, string>();
+  for (const match of description.matchAll(pattern)) {
+    if (!/\b(?:producto|art[ií]culo)\b/iu.test(match[1]) && packagingContext.test(description)) continue;
+    const candidate = normalizePublicMaterial(match[2]);
+    if (candidate) found.set(candidate.toLocaleLowerCase("es-MX"), candidate);
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+}

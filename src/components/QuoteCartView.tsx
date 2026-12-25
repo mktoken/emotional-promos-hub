@@ -37,11 +37,12 @@ import {
   type QuoteSubmissionResult,
 } from "@/features/quotes/lib/public-quote-request";
 import { QuoteRequestIdManager, computePayloadFingerprint } from "@/features/quotes/lib/quote-request-id";
-import { buildQuoteRequestItems, type QuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
+import { buildQuoteRequestItems, isQuoteSelectionIdentifiable, type QuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
 
 interface QuoteCartViewProps {
   cart: QuoteSelectionItem[];
   onRemove: (cartId: number) => void;
+  onQuantityChange: (cartId: number, quantity: number) => void;
   onBack: () => void;
   onSubmitted?: () => void;
 }
@@ -60,7 +61,43 @@ interface LinePricingState {
 const formatMoney = (value: number) =>
   value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: QuoteCartViewProps) {
+function QuoteQuantityInput({ item, onChange }: {
+  item: QuoteSelectionItem;
+  onChange: (cartId: number, quantity: number) => void;
+}) {
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <div className="space-y-1">
+      <label className="flex flex-wrap items-center gap-2 text-sm font-medium" htmlFor={`quantity-${item.cartId}`}>
+        Cantidad
+        <input
+          id={`quantity-${item.cartId}`}
+          type="number"
+          min={1}
+          max={1_000_000}
+          step={1}
+          defaultValue={item.quantity}
+          aria-invalid={invalid}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }}
+          onBlur={(event) => {
+            const quantity = event.currentTarget.valueAsNumber;
+            if (!isValidQuoteQuantity(quantity)) {
+              setInvalid(true);
+              event.currentTarget.value = String(item.quantity);
+              return;
+            }
+            setInvalid(false);
+            if (quantity !== item.quantity) onChange(item.cartId, quantity);
+          }}
+          className="w-24 min-h-10 rounded-lg border border-border bg-surface px-3 text-base"
+        />
+      </label>
+      {invalid && <p className="text-xs text-destructive" role="alert">Ingresa una cantidad entre 1 y 1,000,000.</p>}
+    </div>
+  );
+}
+
+export default function QuoteCartView({ cart, onRemove, onQuantityChange, onBack, onSubmitted }: QuoteCartViewProps) {
   type QuoteStep = "selection" | "form" | "preview" | "success";
   const [step, setStep] = useState<QuoteStep>("selection");
   const [quoteFormat, setQuoteFormat] = useState<QuoteFormat | null>(null);
@@ -148,6 +185,7 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
   const canSubmit =
     cart.length > 0 &&
     cart.length <= 50 &&
+    cart.every(isQuoteSelectionIdentifiable) &&
     !pricingLoading &&
     !pricingHasError &&
     blockingLines.length === 0 &&
@@ -382,9 +420,9 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
                 lineStates.map(({ item, pricing }) => (
                   <div
                     key={item.cartId}
-                    className="bg-card p-4 rounded-xl border border-border shadow-sm flex gap-4 items-center"
+                    className="bg-card p-4 rounded-xl border border-border shadow-sm grid grid-cols-[4rem_minmax(0,1fr)] gap-3 items-start sm:grid-cols-[5rem_minmax(0,1fr)_auto]"
                   >
-                    <div className="w-20 h-20 rounded-lg flex items-center justify-center shrink-0 border border-border overflow-hidden bg-secondary">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg flex items-center justify-center shrink-0 border border-border overflow-hidden bg-secondary">
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
@@ -401,16 +439,18 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
                         className={`opacity-40 text-muted-foreground ${item.imageUrl ? "hidden" : ""}`}
                       />
                     </div>
-                    <div className="flex-1">
-                      <h4 className="font-bold text-foreground">{item.name}</h4>
-                      <p className="text-xs text-muted-foreground mb-2">
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-foreground break-words">{item.name}</h4>
+                      <p className="text-xs text-muted-foreground mb-2 break-words">
                         {item.claveProducto || item.sku ? `Clave: ${item.claveProducto || item.sku} | ` : ""}
                         Color: {item.color.name}
                       </p>
+                      {item.variantReference && (
+                        <p className="text-xs text-muted-foreground mb-2">
+                          Referencia de variante: {item.variantReference}
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-2 text-xs">
-                        <span className="bg-secondary text-secondary-foreground px-2 py-1 rounded">
-                          Cant: <strong>{item.quantity}</strong>
-                        </span>
                         <span className="bg-primary/10 text-primary px-2 py-1 rounded">
                           Personalización: <strong>{getPersonalizationLabel(item)}</strong>
                         </span>
@@ -462,10 +502,29 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
                         ) : null}
                       </div>
 
-                      <div className="mt-4">
+                    </div>
+                    <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:flex-col sm:items-end">
+                      <p className="font-bold text-success">
+                        {(() => {
+                          const lineTotal = estimatedLineTotal(pricing.quote, item.quantity);
+                          if (lineTotal !== null) return `$${formatMoney(lineTotal)}`;
+                          return pricing.loading ? "—" : "Por confirmar";
+                        })()}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLine(item.cartId)}
+                        aria-label={`Quitar ${item.name} de la solicitud`}
+                        className="text-destructive/60 hover:text-destructive p-2 bg-destructive/10 hover:bg-destructive/20 rounded transition-colors"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                    <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
+                        <QuoteQuantityInput key={`${item.cartId}:${item.quantity}`} item={item} onChange={onQuantityChange} />
                         <label
                           htmlFor={`observation-${item.cartId}`}
-                          className="text-sm font-medium text-foreground"
+                          className="mt-3 block text-sm font-medium text-foreground"
                         >
                           Observaciones del producto
                         </label>
@@ -478,23 +537,6 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
                           placeholder="Ej. requerimientos de logo, empaque o entrega"
                           className="mt-1 w-full px-3 py-2 rounded-xl border border-border focus:ring-2 focus:ring-primary outline-none bg-surface focus:bg-card resize-y"
                         />
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-success">
-                        {(() => {
-                          const lineTotal = estimatedLineTotal(pricing.quote, item.quantity);
-                          if (lineTotal !== null) return `$${formatMoney(lineTotal)}`;
-                          return pricing.loading ? "—" : "Por confirmar";
-                        })()}
-                      </p>
-                      <button
-                        onClick={() => handleRemoveLine(item.cartId)}
-                        aria-label={`Quitar ${item.name} de la solicitud`}
-                        className="text-destructive/60 hover:text-destructive p-1 bg-destructive/10 hover:bg-destructive/20 rounded transition-colors mt-2"
-                      >
-                        <Trash2 size={16} />
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -648,6 +690,9 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
                                 <p className="font-bold text-foreground">{item.name}</p>
                                 <p className="text-sm text-muted-foreground">Cantidad: {item.quantity}</p>
                                 <p className="text-sm text-muted-foreground">Color: {item.color.name}</p>
+                                {item.variantReference && (
+                                  <p className="text-sm text-muted-foreground">Referencia de variante: {item.variantReference}</p>
+                                )}
                                 <p className="text-sm text-muted-foreground">Personalización: {getPersonalizationLabel(item)}</p>
                                 {observationsByCartId[item.cartId]?.trim() && (
                                   <p className="text-sm text-muted-foreground whitespace-pre-wrap">
@@ -818,6 +863,11 @@ export default function QuoteCartView({ cart, onRemove, onBack, onSubmitted }: Q
                     impresión.
                   </p>
 
+                  {!cart.every(isQuoteSelectionIdentifiable) && (
+                    <p role="alert" className="mb-3 text-sm text-amber-600">
+                      Quita las variantes anteriores sin referencia verificable y vuelve a seleccionarlas.
+                    </p>
+                  )}
                   {pricingHasError && (
                     <button
                       type="button"

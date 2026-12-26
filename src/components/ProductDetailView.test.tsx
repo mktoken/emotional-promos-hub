@@ -175,7 +175,7 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(selectMock).toHaveBeenCalledWith("id,datos_generales");
     expect(eqMock).toHaveBeenCalledWith("id", "product-azu");
     expect(screen.getByText("SKU: manga-azu")).toBeInTheDocument();
-    expect(screen.getAllByText("Stock observado: 120 piezas").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Stock disponible: 120 piezas").length).toBeGreaterThan(0);
 
     const quantity = screen.getByDisplayValue("100");
     fireEvent.change(quantity, { target: { value: "250" } });
@@ -256,7 +256,7 @@ describe("ProductDetailView PDP simplificada", () => {
 
     await waitFor(() => expect(screen.getByText("MANGA")).toBeInTheDocument());
     expect(screen.getAllByText("Disponibilidad por confirmar").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Stock observado: 0 piezas")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stock disponible: 0 piezas")).not.toBeInTheDocument();
   });
 
   it("resuelve SKU comercial y stock del offer exacto en un producto standalone", async () => {
@@ -329,7 +329,7 @@ describe("ProductDetailView PDP simplificada", () => {
 
     await waitFor(() => expect(screen.getByText("GOMA")).toBeInTheDocument());
     expect(screen.getByText("SKU de producto: O 014")).toBeInTheDocument();
-    expect(screen.getAllByText("Stock observado: 126,514 piezas").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Stock disponible: 126,514 piezas").length).toBeGreaterThan(0);
     expect(screen.queryByText(/FP\|O_014/)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByDisplayValue("834")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText("Cantidad mínima: 834 piezas")).toBeInTheDocument());
@@ -595,7 +595,7 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(screen.getByText("SKU: SKU-A")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Color o variante" }), { target: { value: "1" } });
     await waitFor(() => expect(screen.getByText("SKU: SKU-B")).toBeInTheDocument());
-    expect(screen.getAllByText("Stock observado: 7 piezas").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Stock disponible: 7 piezas").length).toBeGreaterThan(0);
   });
 
   it("no muestra códigos numéricos como color en la proyección del modelo", async () => {
@@ -704,7 +704,7 @@ describe("ProductDetailView PDP simplificada", () => {
       expect(screen.getByText("Seleccionado: Color por confirmar · Referencia de variante 39312")).toBeInTheDocument(),
     );
     expect(screen.getByRole("img", { name: "Botella Hawaii-Maui" })).toHaveAttribute("data-image", imageByIndex[2]);
-    expect(screen.getAllByText(`Stock observado: ${stockByIndex[2]} piezas`).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`Stock disponible: ${stockByIndex[2]} piezas`).length).toBeGreaterThan(0);
     expect(screen.getByText(`SKU de producto: ${productSku}`)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen 2 de 2" }));
@@ -822,7 +822,7 @@ describe("ProductDetailView PDP simplificada", () => {
 
     await waitFor(() => expect(screen.getByText("Producto con stock inconsistente")).toBeInTheDocument());
     expect(screen.getAllByText("Disponibilidad por confirmar").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Stock observado: 12 piezas")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stock disponible: 12 piezas")).not.toBeInTheDocument();
   });
   it("resuelve la oferta exacta del modelo y bloquea una identidad ambigua", async () => {
     const productId = "84b25154-2f84-42e8-8cdb-7f90c39480c5";

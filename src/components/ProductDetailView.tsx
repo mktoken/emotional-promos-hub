@@ -660,7 +660,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                   : "Consultar disponibilidad";
   const hasReportedStock = stockStatusIsObserved && Number.isFinite(availableStock) && availableStock > 0;
   const stockLabel = hasReportedStock
-    ? `Stock observado: ${availableStock.toLocaleString("es-MX")} piezas`
+    ? `Stock disponible: ${availableStock.toLocaleString("es-MX")} piezas`
     : "Disponibilidad por confirmar";
   const canSubmitSelection = canAddToProposal && priceReady && !priceLoading && !priceError && !priceBlocked &&
     (!identityRequired || Boolean(currentOfferId));
@@ -973,7 +973,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                     </span>
                     <span className="w-full text-caption text-muted-foreground">
                       {stockStatusIsObserved && currentColor.stock > 0
-                        ? `Stock observado: ${currentColor.stock.toLocaleString("es-MX")} piezas`
+                        ? `Stock disponible: ${currentColor.stock.toLocaleString("es-MX")} piezas`
                         : "Disponibilidad por confirmar"}
                     </span>
                   </div>

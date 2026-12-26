@@ -2,15 +2,11 @@ import { normalizePublicProductDescription, publicProductMaterial, publicProduct
 import { useState, useEffect, useRef } from "react";
 import {
   ChevronLeft,
-  CheckCircle2,
   Minus,
   Plus,
   ClipboardList,
   Loader2,
-  Clock,
   MessageSquare,
-  ShieldCheck,
-  Info,
   Palette,
   ZoomIn,
 } from "lucide-react";
@@ -284,42 +280,10 @@ const quickQuantitiesForMinimum = (minimumQuantity: number | null): number[] => 
 const PUBLIC_PERSONALIZATION_OPTIONS: Array<{
   key: "none" | "advisor_review";
   label: string;
-  message: string;
 }> = [
-  {
-    key: "none",
-    label: "Sin personalización",
-    message: "Cotizaremos el producto sin impresión ni grabado.",
-  },
-  {
-    key: "advisor_review",
-    label: "Con mi logo",
-    message: "El asesor confirmará la técnica, viabilidad y costo según el producto y tu logo.",
-  },
+  { key: "none", label: "Sin personalización" },
+  { key: "advisor_review", label: "Con mi logo" },
 ];
-
-const PERSONALIZATION_STATUS_META: Record<string, { label: string; className: string }> = {
-  allowed: {
-    label: "Disponible",
-    className: "bg-success/10 text-success border-success/20",
-  },
-  recommended_economy: {
-    label: "Opción económica",
-    className: "bg-primary/10 text-primary border-primary/20",
-  },
-  allowed_with_validation: {
-    label: "Con validación",
-    className: "bg-primary/10 text-primary border-primary/20",
-  },
-  manual_review: {
-    label: "Revisión técnica",
-    className: "bg-amber-500/10 text-amber-700 border-amber-500/20",
-  },
-  not_recommended: {
-    label: "No recomendado",
-    className: "bg-destructive/10 text-destructive border-destructive/20",
-  },
-};
 
 export default function ProductDetailView({ productId, modelKey, variantSku, onBack, onAddToQuote }: ProductDetailViewProps) {
   const [product, setProduct] = useState<ProductoB2B | null>(null);
@@ -440,12 +404,6 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
   const getPersonalizationRule = (key: "none" | "advisor_review"): PersonalizationOptionRule =>
     PUBLIC_PERSONALIZATION_RULES[key];
 
-  const getPersonalizationStatus = (status?: string) =>
-    PERSONALIZATION_STATUS_META[status || "allowed"] ?? {
-      label: "Revisión",
-      className: "bg-muted text-muted-foreground border-border",
-    };
-
   const currentVariantProductId = variantProductIds[selectedColorIndex] ?? product?.id ?? null;
   const publicVariantData = projectedSpecs?.id === currentVariantProductId ? projectedSpecs.value : null;
   const productName = modelKey
@@ -462,8 +420,6 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
   const productDesc = product?.datos_generales?.descripcion?.trim() || "";
   const productBaseClave = (product?.datos_generales?.clave_producto?.trim() || product?.sku_base?.trim() || "").trim();
   const deliveryEstimate = "Fecha por confirmar";
-  const deliveryNote =
-    "La fecha se confirma en la cotización según cantidad, disponibilidad y personalización.";
   const personalizationText =
     product?.datos_generales?.personalizacion_publica ||
     "Nuestro equipo definirá la técnica adecuada según material, logo y cantidad.";
@@ -472,7 +428,6 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
 
   const personalizationCapabilities = product?.datos_generales?.personalizacion_capacidades;
   const selectedPersonalizationRule = getPersonalizationRule(selectedPersonalization);
-  const selectedPersonalizationStatus = getPersonalizationStatus(selectedPersonalizationRule.status);
   const requiresTechnicalReview = selectedPersonalization === "advisor_review";
 
   type ProductColorWithImages = ProductColor & {
@@ -955,7 +910,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 <p className="text-muted-foreground text-base sm:text-lg leading-relaxed mb-6">{normalizePublicProductDescription(productDesc)}</p>
               ) : null}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-surface rounded-2xl p-4 border border-border" aria-live="polite">
                   <p className="text-caption text-muted-foreground font-semibold mb-1">Precio unitario</p>
                   <p className="text-2xl font-black text-success">
@@ -979,11 +934,6 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                   <p className="text-caption text-muted-foreground font-semibold mb-1">Disponibilidad</p>
                   <p className="text-lg font-black text-foreground">{stockLabel}</p>
                   <p className="text-caption text-muted-foreground mt-1">Stock sujeto a confirmación</p>
-                </div>
-                <div className="bg-surface rounded-2xl p-4 border border-border">
-                  <p className="text-caption text-muted-foreground font-semibold mb-1">Entrega estimada</p>
-                  <p className="text-lg font-black text-foreground">Fecha por confirmar</p>
-                  <p className="text-caption text-muted-foreground mt-1">Después de aprobación de arte</p>
                 </div>
               </div>
             </section>
@@ -1030,77 +980,6 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 </div>
               </section>
             )}
-
-            <section className="bg-card rounded-3xl border border-border shadow-sm p-6">
-              <h2 className="text-card-title text-foreground mb-2 flex items-center gap-2">
-                <ShieldCheck size={18} className="text-primary" /> Personalización deseada
-              </h2>
-              <p className="text-muted-foreground leading-relaxed mb-5">{personalizationText}</p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {PUBLIC_PERSONALIZATION_OPTIONS.map((option) => {
-                  const rule = getPersonalizationRule(option.key);
-                  const statusMeta = getPersonalizationStatus(rule.status);
-                  const selected = selectedPersonalization === option.key;
-
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      onClick={() => setSelectedPersonalization(option.key)}
-                      className={`text-left rounded-2xl border p-4 transition-all ${
-                        selected
-                          ? "border-primary bg-primary/5 ring-2 ring-primary/10"
-                          : "border-border bg-surface hover:border-primary/40"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-bold text-foreground">{option.label}</p>
-                          {option.message ? (
-                            <p className="text-caption text-muted-foreground mt-1 leading-relaxed">{option.message}</p>
-                          ) : null}
-                        </div>
-                        {selected && <CheckCircle2 size={18} className="text-primary shrink-0 mt-0.5" />}
-                      </div>
-                      {rule.status ? (
-                        <span
-                          className={`inline-flex mt-3 rounded-full border px-2.5 py-1 text-caption font-bold ${statusMeta.className}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className={`mt-5 rounded-2xl border p-4 ${selectedPersonalizationStatus.className}`}>
-                <p className="text-label font-bold">Selección actual: {selectedPersonalizationRule.label}</p>
-                <p className="text-label mt-1">
-                  {selectedPersonalizationRule.message ||
-                    "Nuestro equipo validará técnica, área de impresión, material, cantidad y viabilidad del arte."}
-                </p>
-              </div>
-
-              <div className="mt-4 bg-primary/5 border border-primary/20 rounded-2xl p-4 flex gap-3">
-                <Info size={18} className="text-primary shrink-0 mt-0.5" />
-                <p className="text-label text-foreground">
-                  No necesitas subir logo aquí. Tu asesor validará arte, material, área, colores, cantidad y viabilidad.
-                  {personalizationCapabilities?.restriction_note
-                    ? ` ${personalizationCapabilities.restriction_note}`
-                    : ""}
-                </p>
-              </div>
-            </section>
-
-            <section className="bg-card rounded-3xl border border-border shadow-sm p-6">
-              <h2 className="text-card-title text-foreground mb-4 flex items-center gap-2">
-                <Clock size={18} className="text-primary" /> Entrega estimada
-              </h2>
-              <p className="font-semibold text-foreground">{deliveryEstimate}</p>
-              <p className="text-label text-muted-foreground mt-2">{deliveryNote}</p>
-            </section>
 
             <section className="bg-dark-section p-6 rounded-3xl shadow-xl border border-dark-section text-dark-section-foreground">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
@@ -1229,6 +1108,33 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 </div>
               </div>
 
+              <div className="mb-5 border-t border-dark-section-foreground/10 pt-4">
+                <div role="group" aria-label="Personalización" className="flex flex-wrap items-center gap-2">
+                  <span className="text-label text-dark-section-foreground/70 mr-1">Personalización</span>
+                  {PUBLIC_PERSONALIZATION_OPTIONS.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      aria-pressed={selectedPersonalization === option.key}
+                      onClick={() => setSelectedPersonalization(option.key)}
+                      className={`rounded-lg border px-3 py-2 text-label font-semibold transition-colors ${
+                        selectedPersonalization === option.key
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-dark-section-foreground/20 text-dark-section-foreground/80 hover:border-dark-section-foreground/50"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                {requiresTechnicalReview && (
+                  <p className="mt-2 text-caption text-dark-section-foreground/70" role="status">
+                    Costo sujeto a revisión del diseño gráfico y la técnica de personalización.
+                  </p>
+                )}
+                <p className="mt-3 text-caption text-dark-section-foreground/60">Entrega por confirmar.</p>
+              </div>
+
               {identityRequired && !currentOfferId && (
                 <p role="status" className="mb-3 text-label text-muted-foreground">
                   {needsOfferLookup && resolvedOffer?.key !== offerLookupKey
@@ -1260,7 +1166,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
               </p>
             </section>
 
-            {specifications.length > 0 && (
+            {(specifications.length > 0 || personalizationCapabilities?.restriction_note?.trim()) && (
               <section aria-label="Especificaciones del producto" className="rounded-2xl border border-border bg-card p-4">
                 <h3 className="text-card-title mb-3 text-foreground">Especificaciones</h3>
                 <dl className="grid gap-3 text-label sm:grid-cols-2">
@@ -1270,6 +1176,12 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                       <dd className="text-muted-foreground">{value}</dd>
                     </div>
                   ))}
+                  {personalizationCapabilities?.restriction_note?.trim() && (
+                    <div>
+                      <dt className="font-semibold text-foreground">Condiciones de personalización</dt>
+                      <dd className="text-muted-foreground">{personalizationCapabilities.restriction_note}</dd>
+                    </div>
+                  )}
                 </dl>
               </section>
             )}

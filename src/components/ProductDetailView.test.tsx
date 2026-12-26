@@ -184,7 +184,7 @@ describe("ProductDetailView PDP simplificada", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Color o variante" }), { target: { value: "1" } });
     await waitFor(() => expect(priceMock).toHaveBeenCalledWith("product-rojo", 250));
     expect(eqMock).toHaveBeenCalledWith("id", "product-rojo");
-    fireEvent.click(screen.getByRole("button", { name: /Con mi logo/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Con mi logo" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
@@ -204,7 +204,7 @@ describe("ProductDetailView PDP simplificada", () => {
     );
   });
 
-  it("ofrece únicamente decisiones comerciales de personalización y no técnicas de impresión", async () => {
+  it("muestra una selección compacta y la nota de costo solo al elegir el logo", async () => {
     render(
       <ProductDetailView
         productId="product-azu"
@@ -214,13 +214,22 @@ describe("ProductDetailView PDP simplificada", () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText("Personalización deseada")).toBeInTheDocument());
+    const withoutLogo = await screen.findByRole("button", { name: "Sin personalización" });
+    const withLogo = screen.getByRole("button", { name: "Con mi logo" });
+    const note = "Costo sujeto a revisión del diseño gráfico y la técnica de personalización.";
+    expect(withoutLogo).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Entrega por confirmar.")).toHaveLength(1);
+    expect(screen.queryByText("Entrega estimada")).not.toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: /Sin personalización/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Con mi logo/ })).toBeInTheDocument();
+    fireEvent.click(withLogo);
+    expect(withLogo).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(note);
     expect(screen.queryByText("Logo a 1 tinta")).not.toBeInTheDocument();
-    expect(screen.queryByText("Full color")).not.toBeInTheDocument();
-    expect(screen.queryByText("Grabado")).not.toBeInTheDocument();
+
+    fireEvent.click(withoutLogo);
+    expect(withoutLogo).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 
   it("mantiene disponibilidad por confirmar cuando la variante no reporta stock confiable", async () => {

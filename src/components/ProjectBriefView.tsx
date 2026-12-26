@@ -24,9 +24,9 @@ type Stage = "form" | "summary" | "sending" | "success";
 
 const inputClass =
   "w-full min-h-[44px] rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
-const labelClass = "block text-sm font-semibold text-foreground mb-1";
-const errClass = "mt-1 text-sm font-medium text-destructive";
-const checkRow = "mt-2 inline-flex min-h-[44px] items-center gap-2 text-sm text-foreground cursor-pointer";
+const labelClass = "block text-label font-semibold text-foreground mb-1";
+const errClass = "mt-1 text-label font-medium text-destructive";
+const checkRow = "mt-2 inline-flex min-h-[44px] items-center gap-2 text-label text-foreground cursor-pointer";
 
 const OPTIONAL: { key: keyof ProjectBriefDraft; label: string; hint?: string }[] = [
   { key: "occasion", label: "Ocasión o tipo de proyecto", hint: "Ej. evento, bienvenida, fin de año." },
@@ -110,7 +110,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded mb-6"
+          className="min-h-[44px] inline-flex items-center gap-2 text-label font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded mb-6"
         >
           <ArrowLeft size={18} aria-hidden="true" /> Volver al inicio
         </button>
@@ -131,7 +131,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
           </section>
         ) : (
           <>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mb-3">Cuéntanos tu proyecto</h1>
+            <h1 className="text-page-title text-foreground mb-3">Cuéntanos tu proyecto</h1>
             <p className="text-lg text-muted-foreground mb-8">
               Cuéntanos qué necesitas, aunque todavía no tengas claro el producto. Con esta información podremos revisar tu solicitud y continuar contigo.
             </p>
@@ -152,7 +152,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
                       aria-describedby={["objective-count", desc("project_objective")].filter(Boolean).join(" ")}
                       className={`${inputClass} min-h-[112px]`}
                     />
-                    <p id="objective-count" className="mt-1 text-xs text-muted-foreground">
+                    <p id="objective-count" className="mt-1 text-caption text-muted-foreground">
                       {b.project_objective.length}/{OBJECTIVE_MAX}
                     </p>
                     <Err k="project_objective" />
@@ -204,7 +204,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
                   <summary className="min-h-[44px] flex items-center cursor-pointer font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
                     Más detalles (opcional)
                   </summary>
-                  <p className="text-sm text-muted-foreground mt-1 mb-5">Si los tienes, nos ayudan a proponerte opciones más precisas. Puedes enviar sin ellos.</p>
+                  <p className="text-label text-muted-foreground mt-1 mb-5">Si los tienes, nos ayudan a proponerte opciones más precisas. Puedes enviar sin ellos.</p>
                   <div className="space-y-5">
                     {OPTIONAL.map((o) => (
                       <div key={o.key}>
@@ -217,7 +217,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
                           aria-describedby={o.hint ? `${o.key}-hint` : undefined}
                           className={inputClass}
                         />
-                        {o.hint && <p id={`${o.key}-hint`} className="mt-1 text-xs text-muted-foreground">{o.hint}</p>}
+                        {o.hint && <p id={`${o.key}-hint`} className="mt-1 text-caption text-muted-foreground">{o.hint}</p>}
                       </div>
                     ))}
                     <div>
@@ -242,7 +242,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
                       No aplica
                     </label>
                   </div>
-                  <p id="contact-help" className="text-sm text-muted-foreground">Indica al menos un correo o un teléfono.</p>
+                  <p id="contact-help" className="text-label text-muted-foreground">Indica al menos un correo o un teléfono.</p>
                   <div>
                     <label htmlFor="email" className={labelClass}>Correo</label>
                     <input id="email" type="email" inputMode="email" autoComplete="email" value={b.email} onChange={(e) => set("email", e.target.value)} aria-invalid={!!(errors.email || errors.contact)} aria-describedby={["contact-help", desc("email"), desc("contact")].filter(Boolean).join(" ")} className={inputClass} />
@@ -257,7 +257,7 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
                 </fieldset>
 
                 <div>
-                  <label className="flex items-start gap-3 min-h-[44px] cursor-pointer text-sm text-foreground">
+                  <label className="flex items-start gap-3 min-h-[44px] cursor-pointer text-label text-foreground">
                     <input
                       type="checkbox"
                       className="mt-1 h-5 w-5 shrink-0 accent-primary"
@@ -283,16 +283,16 @@ export default function ProjectBriefView({ onBack }: ProjectBriefViewProps) {
 
             {(stage === "summary" || stage === "sending") && (
               <section aria-labelledby="brief-summary-title" className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-                <h2 id="brief-summary-title" className="text-xl font-bold text-foreground mb-4">Revisa tu solicitud</h2>
+                <h2 id="brief-summary-title" className="text-card-title text-foreground mb-4">Revisa tu solicitud</h2>
                 {submitError && (
-                  <p role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm font-medium text-destructive">
+                  <p role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-label font-medium text-destructive">
                     {submitError}
                   </p>
                 )}
                 <dl className="divide-y divide-border">
                   {summaryRows.map(([k, v]) => (
                     <div key={k} className="py-3 sm:grid sm:grid-cols-3 sm:gap-4">
-                      <dt className="text-sm font-semibold text-muted-foreground">{k}</dt>
+                      <dt className="text-label font-semibold text-muted-foreground">{k}</dt>
                       <dd className="sm:col-span-2 text-foreground whitespace-pre-wrap break-words">{v}</dd>
                     </div>
                   ))}

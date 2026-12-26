@@ -30,7 +30,7 @@ export default function HomeFaq() {
   return (
     <section id="faq" className="py-16 sm:py-20 bg-card scroll-mt-20" aria-labelledby="faq-title">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 id="faq-title" className="text-3xl sm:text-4xl font-extrabold text-foreground mb-8 sm:mb-10">
+        <h2 id="faq-title" className="text-section-title text-foreground mb-8 sm:mb-10">
           Preguntas frecuentes
         </h2>
         <div className="divide-y divide-border border-y border-border">

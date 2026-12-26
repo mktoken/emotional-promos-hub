@@ -108,6 +108,7 @@ interface ProductoB2B {
 interface PublicProductVariantContext {
   producto_b2b_id: string;
   oferta_id: string;
+  stored_variant_sku?: string | null;
   display_sku: string | null;
   sku_scope: string;
   variant_value: string | null;
@@ -141,8 +142,43 @@ const enrichLegacyProductWithVariantContext = (
   if (!product.variantes?.length || !contexts.length) return product;
 
   const contextByOfferId = new Map(contexts.map((context) => [context.oferta_id, context]));
+  const variantSkuCounts = new Map<string, number>();
+  const contextsByStoredSku = new Map<string, PublicProductVariantContext[]>();
+  const assignedOfferIds = new Set<string>();
+  const storedSku = (variant: NonNullable<ProductoB2B["variantes"]>[number]) => {
+    const sku = normalizeOptionalText(variant.sku_variante);
+    const key = normalizeOptionalText(variant.clave_variante);
+    return sku && key && sku !== key ? undefined : sku ?? key;
+  };
+  for (const variant of product.variantes) {
+    const sku = storedSku(variant);
+    if (sku) variantSkuCounts.set(sku, (variantSkuCounts.get(sku) ?? 0) + 1);
+    const id = normalizeVariantOfferId(variant.oferta_id);
+    if (id) assignedOfferIds.add(id);
+  }
+  for (const context of contexts) {
+    if (context.producto_b2b_id !== product.id || !context.stored_variant_sku) continue;
+    const sku = context.stored_variant_sku;
+    contextsByStoredSku.set(sku, [...(contextsByStoredSku.get(sku) ?? []), context]);
+  }
   const variantes = product.variantes.map((variant) => {
-    const context = variant.oferta_id ? contextByOfferId.get(variant.oferta_id) : undefined;
+    let context = variant.oferta_id ? contextByOfferId.get(variant.oferta_id) : undefined;
+    const hasExplicitOfferId = variant.oferta_id != null &&
+      (typeof variant.oferta_id !== "string" || Boolean(variant.oferta_id.trim()));
+    if (!context && !hasExplicitOfferId &&
+      (!variant.producto_b2b_id || variant.producto_b2b_id === product.id)) {
+      const sku = storedSku(variant);
+      const candidates = sku ? contextsByStoredSku.get(sku) : undefined;
+      const candidate = candidates?.length === 1 ? candidates[0] : undefined;
+      const id = normalizeVariantOfferId(candidate?.oferta_id);
+      const candidateLabel = candidate ? resolveProductVariantLabel(null, candidate) : null;
+      const existingLabel = normalizePublicColorLabel(variant.color_nombre);
+      if (sku && variantSkuCounts.get(sku) === 1 && candidate && id && !assignedOfferIds.has(id) &&
+        candidateLabel && (!existingLabel ||
+          existingLabel.toLocaleLowerCase("es-MX") === candidateLabel.toLocaleLowerCase("es-MX"))) {
+        context = candidate;
+      }
+    }
     if (!context) {
       const colorName = normalizePublicColorLabel(variant.color_nombre);
       return {
@@ -174,6 +210,7 @@ const enrichLegacyProductWithVariantContext = (
 
     return {
       ...variant,
+      oferta_id: variant.oferta_id || normalizeVariantOfferId(context.oferta_id),
       sku_variante: resolvedSku ?? variant.sku_variante,
       clave_variante: resolvedSku ?? variant.clave_variante,
       color_nombre: resolvedColorName,
@@ -367,11 +404,21 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
       if (!active) return;
       if (!error && data) {
         let legacyProduct = data as unknown as ProductoB2B;
-        const { data: variantContextData, error: variantContextError } = await supabase.rpc(
-          "get_public_product_variant_context_v1",
+        const legacyContext = await supabase.rpc(
+          "get_public_legacy_variant_context_v1",
           { p_producto_b2b_id: legacyProduct.id },
         );
+        let variantContextData: unknown = legacyContext.data;
+        let variantContextError: unknown = legacyContext.error;
         if (!active) return;
+        if (variantContextError) {
+          const fallback = await supabase.rpc("get_public_product_variant_context_v1", {
+            p_producto_b2b_id: legacyProduct.id,
+          });
+          if (!active) return;
+          variantContextData = fallback.data;
+          variantContextError = fallback.error;
+        }
         if (!variantContextError && Array.isArray(variantContextData)) {
           legacyProduct = enrichLegacyProductWithVariantContext(
             legacyProduct,

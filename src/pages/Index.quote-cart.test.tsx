@@ -30,6 +30,10 @@ beforeEach(() => {
   localStorage.clear();
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   mocks.rpc.mockReset().mockImplementation(async (name: string, args: { p_quantity: number }) => {
+    if (name === "get_public_product_variant_context_v1") return { data: [
+      { oferta_id: "00000000-0000-0000-0000-000000039050", stock_qty: 109, stock_status: "available" },
+      { oferta_id: "00000000-0000-0000-0000-000000039294", stock_qty: 500, stock_status: "available" },
+    ], error: null };
     if (name !== "get_public_product_price_quote") throw new Error("RPC inesperada");
     return { data: [{ public_price_status: "priced", price_before_tax_mxn: 20.4,
       minimum_quantity: 66, requested_quantity: args.p_quantity, is_valid_quantity: true, currency: "MXN" }], error: null };
@@ -63,7 +67,9 @@ describe("recorrido de la solicitud", () => {
       .toHaveClass("grid-cols-[4rem_minmax(0,1fr)]", "sm:grid-cols-[5rem_minmax(0,1fr)_auto]");
     const quantities = screen.getAllByRole("spinbutton", { name: "Cantidad" }) as HTMLInputElement[];
     expect(quantities.map((input) => input.value)).toEqual(["500", "250"]);
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(2));
+    await screen.findByText(/391 piezas adicionales requiere confirmación/);
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === "get_public_product_price_quote")).toHaveLength(2);
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === "get_public_product_variant_context_v1")).toHaveLength(1);
     expect(mocks.rpc).toHaveBeenCalledWith("get_public_product_price_quote", expect.objectContaining({ p_quantity: 500 }));
     expect(mocks.rpc).toHaveBeenCalledWith("get_public_product_price_quote", expect.objectContaining({ p_quantity: 250 }));
     expect(localStorage.getItem(QUOTE_CART_STORAGE_KEY)).not.toMatch(/price|pricing|contact|observation/i);

@@ -1,6 +1,7 @@
 // Whitelist-only helpers to safely surface data from cotizaciones_leads
 // WITHOUT exposing proveedor, costos, márgenes, raw_payload ni provider_sku.
 
+import { readStockConfirmation } from "@/features/quotes/lib/stock-confirmation";
 import { readQuoteVariantIdentity, type QuoteVariantIdentity } from "./quote-variant-reference";
 
 export interface ClienteData {
@@ -52,6 +53,7 @@ export interface ArticuloSafe {
   subtotal: number | null;
   personalizacion: string | null;
   observation: string | null;
+  stockConfirmation: string | null;
   imagen_url: string | null;
   variant: QuoteVariantIdentity;
 }
@@ -103,6 +105,7 @@ export function parseArticulos(raw: unknown): ArticuloSafe[] {
       subtotal: toNum(o["subtotal"] ?? o["total"] ?? o["importe"]),
       personalizacion,
       observation,
+      stockConfirmation: readStockConfirmation(o),
       variant: readQuoteVariantIdentity(o),
       imagen_url: toStr(o["imagen_url"] ?? o["image"] ?? o["image_url"] ?? o["imagen"]),
     };

@@ -533,6 +533,9 @@ export default function CotizacionDetail() {
                   {it.personalizacion && (
                     <p className="text-xs text-muted-foreground mt-0.5 truncate">{it.personalizacion}</p>
                   )}
+                  {it.stockConfirmation && (
+                    <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{it.stockConfirmation}</p>
+                  )}
                   {it.observation && (
                     <div className="mt-1 text-xs">
                       <p className="font-medium text-muted-foreground">Observación del cliente</p>

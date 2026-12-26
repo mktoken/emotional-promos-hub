@@ -1,3 +1,5 @@
+import { StockConfirmationNotice } from "@/features/quotes/components/StockConfirmationNotice";
+import { useQuoteStock } from "@/features/quotes/lib/use-quote-stock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -98,6 +100,7 @@ function QuoteQuantityInput({ item, onChange }: {
 }
 
 export default function QuoteCartView({ cart, onRemove, onQuantityChange, onBack, onSubmitted }: QuoteCartViewProps) {
+  const currentStock = useQuoteStock(cart);
   type QuoteStep = "selection" | "form" | "preview" | "success";
   const [step, setStep] = useState<QuoteStep>("selection");
   const [quoteFormat, setQuoteFormat] = useState<QuoteFormat | null>(null);
@@ -522,6 +525,11 @@ export default function QuoteCartView({ cart, onRemove, onQuantityChange, onBack
                     </div>
                     <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
                         <QuoteQuantityInput key={`${item.cartId}:${item.quantity}`} item={item} onChange={onQuantityChange} />
+                        <StockConfirmationNotice
+                                  quantity={item.quantity}
+                                  stock={currentStock[item.cartId] ? currentStock[item.cartId].quantity : item.color.stock}
+                                  status={currentStock[item.cartId] ? currentStock[item.cartId].status : item.color.disponibilidad}
+                                />
                         <label
                           htmlFor={`observation-${item.cartId}`}
                           className="mt-3 block text-label font-medium text-foreground"
@@ -689,6 +697,11 @@ export default function QuoteCartView({ cart, onRemove, onQuantityChange, onBack
                               <div>
                                 <p className="font-bold text-foreground">{item.name}</p>
                                 <p className="text-label text-muted-foreground">Cantidad: {item.quantity}</p>
+                                <StockConfirmationNotice
+                                  quantity={item.quantity}
+                                  stock={currentStock[item.cartId] ? currentStock[item.cartId].quantity : item.color.stock}
+                                  status={currentStock[item.cartId] ? currentStock[item.cartId].status : item.color.disponibilidad}
+                                />
                                 <p className="text-label text-muted-foreground">Color: {item.color.name}</p>
                                 {item.variantReference && (
                                   <p className="text-label text-muted-foreground">Referencia de variante: {item.variantReference}</p>

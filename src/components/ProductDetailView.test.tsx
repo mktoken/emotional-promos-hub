@@ -944,4 +944,28 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(onAddToQuote).toHaveBeenCalledTimes(2);
   });
 
+
+  it("permite agregar una cantidad superior al stock positivo y avisa del surtido pendiente", async () => {
+    const productId = "8b8ca8a9-ddc9-41ae-80db-f8e9dbded36d";
+    const offerId = "b548afd8-31e8-4e27-b3cf-62effd63ca1f";
+    maybeSingleMock.mockResolvedValue({ data: {
+      id: productId, id_interno: "BP190", sku_base: null, categoria_principal: "Bolígrafos",
+      datos_generales: { nombre: "Vivid" },
+      variantes: [{ sku_variante: "CDO|BP190_AZUL_COLOR_TINTA_NEGRO", color_code: "3059" }],
+      imagenes: [], motor_de_personalizacion: null, activo: true, updated_at: null,
+    }, error: null });
+    rpcMock.mockResolvedValue({ data: [{
+      producto_b2b_id: productId, oferta_id: offerId, display_sku: null, sku_scope: "NONE",
+      stored_variant_sku: "CDO|BP190_AZUL_COLOR_TINTA_NEGRO", color_code: "3059", color_nombre: "Azul",
+      variant_value: "Azul", material: null, stock_status: "disponible", stock_qty: 109,
+    }], error: null });
+    const onAddToQuote = vi.fn();
+    render(<ProductDetailView productId={productId} onBack={vi.fn()} onAddToQuote={onAddToQuote} />);
+    await waitFor(() => expect(screen.getByText("Vivid")).toBeInTheDocument());
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Cantidad para cotizar" }), { target: { value: "405" } });
+    expect(await screen.findByText(/296 piezas adicionales requiere confirmación/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
+    expect(onAddToQuote).toHaveBeenCalledWith(expect.objectContaining({ quantity: 405, variantOfferId: offerId }));
+  });
 });

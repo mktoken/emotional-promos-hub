@@ -46,6 +46,7 @@ import {
   isValidQuoteQuantity,
   type PublicPriceQuote,
 } from "@/features/catalog/lib/public-product-price";
+import { StockConfirmationNotice } from "@/features/quotes/components/StockConfirmationNotice";
 import { normalizeVariantOfferId, resolveSingleVariantOfferId } from "@/features/quotes/lib/variant-identity";
 import { PUBLIC_PERSONALIZATION_RULES, type NewQuoteSelectionItem } from "@/features/quotes/lib/quote-selection";
 
@@ -1076,6 +1077,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                       </button>
                     ))}
                   </div>
+                  <StockConfirmationNotice quantity={quantity} stock={availableStock} status={currentColor.disponibilidad} />
                   <p className="mt-3 text-caption text-dark-section-foreground/60" aria-live="polite">
                     {minimumQuantity
                       ? `Cantidad mínima: ${minimumQuantity.toLocaleString("es-MX")} piezas`

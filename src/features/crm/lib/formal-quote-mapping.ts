@@ -2,6 +2,7 @@
 // Sólo pasa campos whitelisted. No expone proveedor, costos, margen,
 // raw_payload, provider_sku ni provider_code.
 
+import { readStockConfirmation } from "@/features/quotes/lib/stock-confirmation";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { initialPublicQuoteProductRef, readQuoteVariantIdentity } from "./quote-variant-reference";
 import { normalizePublicMaterial, publicProductMaterial } from "@/lib/public-product-specifications";
@@ -146,6 +147,7 @@ export function mapLeadArticulosToItems(raw: unknown): ItemInsert[] {
       setup_fee: 0,
       print_unit_price: 0,
       notes: null,
+      notes_internal: readStockConfirmation(o),
     } satisfies ItemInsert;
   });
 }

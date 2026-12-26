@@ -8332,6 +8332,22 @@ export type Database = {
         }
         Returns: { oferta_id: string }[]
       }
+      get_public_legacy_variant_context_v1: {
+        Args: { p_producto_b2b_id: string }
+        Returns: {
+          color_code: string
+          color_nombre: string
+          display_sku: string
+          material: string
+          oferta_id: string
+          producto_b2b_id: string
+          sku_scope: string
+          stock_qty: number
+          stock_status: string
+          stored_variant_sku: string
+          variant_value: string
+        }[]
+      }
       get_public_product_variant_context_v1: {
         Args: { p_producto_b2b_id: string }
         Returns: {

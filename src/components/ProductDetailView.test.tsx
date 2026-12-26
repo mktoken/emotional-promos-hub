@@ -598,6 +598,81 @@ describe("ProductDetailView PDP simplificada", () => {
     expect(screen.getAllByText("Stock disponible: 7 piezas").length).toBeGreaterThan(0);
   });
 
+  it("recupera por código único la oferta y el color de variantes B2B sin oferta_id", async () => {
+    const productId = "8b8ca8a9-ddc9-41ae-80db-f8e9dbded36d";
+    const data = [
+      ["Azul", "3059", "b548afd8-31e8-4e27-b3cf-62effd63ca1f"],
+      ["Naranja", "3062", "7f075d44-7bd8-4661-b884-09bf34356c96"],
+      ["Rojo", "3061", "1eda8d1f-7ae5-4946-a761-bc64bea54b50"],
+      ["Rosa", "7181", "0914ad95-967a-4039-83bf-372a807be2aa"],
+      ["Verde", "3060", "580fb725-8b6d-41d1-96ee-9d4980749086"],
+    ];
+    const legacy = {
+      id: productId, id_interno: "BP190", sku_base: null, categoria_principal: "Bolígrafos",
+      datos_generales: { nombre: "Vivid" },
+      variantes: data.map(([color, code]) => ({
+        sku_variante: `CDO|BP190_${color.toUpperCase()}_COLOR_TINTA_NEGRO`, color_code: code,
+      })),
+      imagenes: [], motor_de_personalizacion: null, activo: true, updated_at: null,
+    };
+    const contexts = data.map(([color, code, id]) => ({
+      producto_b2b_id: productId, oferta_id: id, display_sku: null, sku_scope: "NONE",
+      stored_variant_sku: `CDO|BP190_${color.toUpperCase()}_COLOR_TINTA_NEGRO`,
+      color_code: code, color_nombre: color, variant_value: color, material: null,
+      stock_status: "disponible", stock_qty: 500,
+    }));
+    maybeSingleMock.mockResolvedValue({ data: legacy, error: null });
+    rpcMock.mockResolvedValue({ data: [...contexts].reverse(), error: null });
+    const onAddToQuote = vi.fn();
+    render(<ProductDetailView productId={productId} onBack={vi.fn()} onAddToQuote={onAddToQuote} />);
+    await waitFor(() => expect(screen.getByText("Vivid")).toBeInTheDocument());
+    const selector = screen.getByRole("combobox", { name: "Color o variante" });
+    for (const [color] of data) expect(screen.getByRole("option", { name: new RegExp(`^${color}(?: ·|$)`) })).toBeInTheDocument();
+    fireEvent.change(selector, { target: { value: "4" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled(),
+      { timeout: 4000 });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
+    expect(onAddToQuote).toHaveBeenCalledWith(expect.objectContaining({
+      productId, variantOfferId: data[4][2],
+      color: expect.objectContaining({ name: "Verde" }), variantIdentityRequired: true,
+    }));
+  });
+
+  it("no asocia por código cuando la relación es ambigua o contradictoria", async () => {
+    const productId = "8b8ca8a9-ddc9-41ae-80db-f8e9dbded36d";
+    const idA = "b548afd8-31e8-4e27-b3cf-62effd63ca1f";
+    const idB = "7f075d44-7bd8-4661-b884-09bf34356c96";
+    const legacy = {
+      id: productId, id_interno: "TEST", sku_base: null, categoria_principal: null,
+      datos_generales: { nombre: "Ambiguo" },
+      variantes: [
+        { sku_variante: "A", color_code: "3059" }, { sku_variante: "A", color_code: "3059" },
+        { sku_variante: "B", color_code: "3060", oferta_id: "invalid-id" },
+        { sku_variante: "C", color_code: "3061", color_nombre: "Azul" },
+        { sku_variante: "D", color_code: "3062" }, { sku_variante: "E", color_code: "3063" },
+      ],
+      imagenes: [], motor_de_personalizacion: null, activo: true, updated_at: null,
+    };
+    const context = (sku: string, color_code: string, oferta_id: string, color_nombre: string, owner = productId) => ({
+      producto_b2b_id: owner, oferta_id, stored_variant_sku: sku, color_code, color_nombre, variant_value: color_nombre,
+      display_sku: null, sku_scope: "NONE", material: null, stock_status: "disponible", stock_qty: 500,
+    });
+    maybeSingleMock.mockResolvedValue({ data: legacy, error: null });
+    rpcMock.mockResolvedValue({ data: [
+      context("A", "3059", idA, "Azul"), context("B", "3060", idB, "Verde"),
+      context("C", "3061", "0914ad95-967a-4039-83bf-372a807be2aa", "Rojo"),
+      context("D", "3062", "1eda8d1f-7ae5-4946-a761-bc64bea54b50", "Rojo", "other-product"),
+      context("E", "3063", "580fb725-8b6d-41d1-96ee-9d4980749086", "Verde"),
+      context("E", "3063", "bcd57a62-1a09-40c9-9fa9-f8494bfcd22f", "Verde"),
+    ], error: null });
+    const onAddToQuote = vi.fn();
+    render(<ProductDetailView productId={productId} onBack={vi.fn()} onAddToQuote={onAddToQuote} />);
+    await waitFor(() => expect(screen.getByText("Ambiguo")).toBeInTheDocument());
+    expect(screen.getAllByRole("option", { name: /Color por confirmar/ }).length).toBe(5);
+    expect(screen.getByRole("button", { name: "Sin stock disponible" })).toBeDisabled();
+    expect(onAddToQuote).not.toHaveBeenCalled();
+  });
+
   it("no muestra códigos numéricos como color en la proyección del modelo", async () => {
     rpcMock.mockResolvedValue({
       data: [{ ...modelRow, variants: [{

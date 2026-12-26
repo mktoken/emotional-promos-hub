@@ -13,6 +13,16 @@ export default {
       },
     },
     extend: {
+      fontSize: {
+        display: ["clamp(2.25rem, calc(1.75rem + 2.5vw), 4rem)", { lineHeight: "1.08", letterSpacing: "-0.035em", fontWeight: "800" }],
+        "page-title": ["clamp(2.125rem, calc(1.5rem + 1.7vw), 3rem)", { lineHeight: "1.12", letterSpacing: "-0.025em", fontWeight: "700" }],
+        "section-title": ["clamp(1.75rem, calc(1.5rem + 1vw), 2.25rem)", { lineHeight: "1.18", letterSpacing: "-0.02em", fontWeight: "700" }],
+        "card-title": ["clamp(1.25rem, 1.7vw, 1.375rem)", { lineHeight: "1.25", letterSpacing: "-0.01em", fontWeight: "700" }],
+        lead: ["clamp(1.0625rem, 1.5vw, 1.25rem)", { lineHeight: "1.5" }],
+        body: ["1rem", { lineHeight: "1.55" }],
+        label: ["0.875rem", { lineHeight: "1.4" }],
+        caption: ["0.8125rem", { lineHeight: "1.45" }],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

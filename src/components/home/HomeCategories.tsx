@@ -32,7 +32,7 @@ export default function HomeCategories() {
   return (
     <section className="py-16 bg-card border-y border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-8">Encuentra lo que necesitas</h2>
+        <h2 className="text-section-title text-foreground mb-8">Encuentra lo que necesitas</h2>
 
         {activeSlugs === null ? (
           <div className="flex items-center justify-center py-12 text-muted-foreground">
@@ -50,11 +50,11 @@ export default function HomeCategories() {
                   >
                     <div className="w-full aspect-[4/3] bg-primary/[0.06] flex flex-col items-center justify-center gap-3 overflow-hidden">
                       <c.icon size={42} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
-                      <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                      <span className="text-caption font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                         Explora la categoría
                       </span>
                     </div>
-                    <p className="p-4 font-bold text-foreground text-sm md:text-base group-hover:text-primary transition-colors">
+                    <p className="p-4 text-card-title text-foreground group-hover:text-primary transition-colors">
                       {c.label}
                     </p>
                   </button>

@@ -11,7 +11,7 @@ interface HomeHeaderProps {
 }
 
 const linkClass =
-  "min-h-[44px] inline-flex items-center px-3 text-sm font-semibold text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded";
+  "min-h-[44px] inline-flex items-center px-3 text-label font-semibold text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded";
 
 export default function HomeHeader({ quoteCount, onLogo, onCatalog, onSolutions, onHowItWorks, onQuote }: HomeHeaderProps) {
   const [open, setOpen] = useState(false);
@@ -50,13 +50,13 @@ export default function HomeHeader({ quoteCount, onLogo, onCatalog, onSolutions,
             <button
               type="button"
               onClick={run(onQuote)}
-              className="relative min-h-[44px] flex items-center gap-2 text-sm font-bold text-foreground hover:text-primary transition px-3 py-2 bg-secondary hover:bg-muted rounded-lg"
+              className="relative min-h-[44px] flex items-center gap-2 text-label font-bold text-foreground hover:text-primary transition px-3 py-2 bg-secondary hover:bg-muted rounded-lg"
             >
               <ClipboardList size={20} aria-hidden="true" />
               <span className="hidden sm:inline">Mi solicitud</span>
               <span className="sr-only sm:hidden">Mi solicitud</span>
               {quoteCount > 0 && (
-                <span className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground text-[10px] font-black w-5 h-5 flex items-center justify-center rounded-full border-2 border-card">
+                <span className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground text-caption font-black w-6 h-6 flex items-center justify-center rounded-full border-2 border-card">
                   {quoteCount}
                 </span>
               )}

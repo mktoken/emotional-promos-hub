@@ -832,7 +832,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <button
             onClick={onBack}
-            className="flex items-center gap-2 text-muted-foreground hover:text-primary transition font-medium text-sm"
+            className="flex items-center gap-2 text-muted-foreground hover:text-primary transition font-medium text-label"
           >
             <ChevronLeft size={16} /> Volver al Catálogo
           </button>
@@ -845,7 +845,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
             <div className="sticky top-28">
               <div className="w-full aspect-square rounded-3xl border border-border flex items-center justify-center mb-4 relative overflow-hidden bg-white shadow-sm">
                 <div
-                  className={`absolute top-4 left-4 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm border flex items-center gap-1.5 z-20 ${
+                  className={`absolute top-4 left-4 px-3 py-1.5 rounded-lg text-caption font-bold shadow-sm border flex items-center gap-1.5 z-20 ${
                     canAddToProposal
                       ? "bg-success/10 text-success border-success/20"
                       : "bg-destructive/10 text-destructive border-destructive/20"
@@ -938,18 +938,18 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
             <section className="bg-card rounded-3xl border border-border shadow-sm p-6 sm:p-8">
               <div className="flex flex-wrap items-center gap-2 mb-4">
                 {productClave ? (
-                  <span className="bg-primary/10 text-primary px-3 py-1.5 rounded-full text-xs font-bold">
+                  <span className="bg-primary/10 text-primary px-3 py-1.5 rounded-full text-caption font-bold">
                     Clave: {productClave}
                   </span>
                 ) : null}
                 {product?.categoria_principal ? (
-                  <span className="bg-secondary text-secondary-foreground px-3 py-1.5 rounded-full text-xs font-bold">
+                  <span className="bg-secondary text-secondary-foreground px-3 py-1.5 rounded-full text-caption font-bold">
                     {product.categoria_principal}
                   </span>
                 ) : null}
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-extrabold text-foreground mb-4 tracking-tight">{productName}</h1>
+              <h1 className="text-page-title text-foreground mb-4">{productName}</h1>
 
               {productDesc ? (
                 <p className="text-muted-foreground text-base sm:text-lg leading-relaxed mb-6">{normalizePublicProductDescription(productDesc)}</p>
@@ -957,7 +957,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-surface rounded-2xl p-4 border border-border" aria-live="polite">
-                  <p className="text-xs text-muted-foreground font-semibold mb-1">Precio unitario</p>
+                  <p className="text-caption text-muted-foreground font-semibold mb-1">Precio unitario</p>
                   <p className="text-2xl font-black text-success">
                     {priceLoading
                       ? "Consultando..."
@@ -971,26 +971,26 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                               : "Cantidad mínima por confirmar"
                           : "Por confirmar"}
                   </p>
-                  <p className="text-xs text-muted-foreground mt-1">
+                  <p className="text-caption text-muted-foreground mt-1">
                     {activePriceQuote?.currency ?? "MXN"} · antes de IVA e impresión
                   </p>
                 </div>
                 <div className="bg-surface rounded-2xl p-4 border border-border">
-                  <p className="text-xs text-muted-foreground font-semibold mb-1">Disponibilidad</p>
+                  <p className="text-caption text-muted-foreground font-semibold mb-1">Disponibilidad</p>
                   <p className="text-lg font-black text-foreground">{stockLabel}</p>
-                  <p className="text-xs text-muted-foreground mt-1">Stock sujeto a confirmación</p>
+                  <p className="text-caption text-muted-foreground mt-1">Stock sujeto a confirmación</p>
                 </div>
                 <div className="bg-surface rounded-2xl p-4 border border-border">
-                  <p className="text-xs text-muted-foreground font-semibold mb-1">Entrega estimada</p>
+                  <p className="text-caption text-muted-foreground font-semibold mb-1">Entrega estimada</p>
                   <p className="text-lg font-black text-foreground">Fecha por confirmar</p>
-                  <p className="text-xs text-muted-foreground mt-1">Después de aprobación de arte</p>
+                  <p className="text-caption text-muted-foreground mt-1">Después de aprobación de arte</p>
                 </div>
               </div>
             </section>
 
             {colors.length > 0 && (
               <section className="bg-card rounded-3xl border border-border shadow-sm p-6">
-                <h2 className="font-bold text-foreground mb-4 flex items-center gap-2">
+                <h2 className="text-card-title text-foreground mb-4 flex items-center gap-2">
                   <Palette size={18} className="text-primary" /> Selecciona color / variante
                 </h2>
                 <div className="flex flex-col gap-3">
@@ -1011,7 +1011,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                       </option>
                     ))}
                   </select>
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-label">
                     <span className="font-semibold text-foreground">
                       Seleccionado: {currentColor.name}
                       {currentVariantReference ? ` · Referencia de variante ${currentVariantReference}` : ""}
@@ -1021,7 +1021,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                         ? `${currentColor.skuScope === "PRODUCT" ? "SKU de producto" : "SKU"}: ${currentColor.claveVariante}`
                         : "SKU por confirmar"}
                     </span>
-                    <span className="w-full text-xs text-muted-foreground">
+                    <span className="w-full text-caption text-muted-foreground">
                       {stockStatusIsObserved && currentColor.stock > 0
                         ? `Stock observado: ${currentColor.stock.toLocaleString("es-MX")} piezas`
                         : "Disponibilidad por confirmar"}
@@ -1032,7 +1032,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
             )}
 
             <section className="bg-card rounded-3xl border border-border shadow-sm p-6">
-              <h2 className="font-bold text-foreground mb-2 flex items-center gap-2">
+              <h2 className="text-card-title text-foreground mb-2 flex items-center gap-2">
                 <ShieldCheck size={18} className="text-primary" /> Personalización deseada
               </h2>
               <p className="text-muted-foreground leading-relaxed mb-5">{personalizationText}</p>
@@ -1058,14 +1058,14 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                         <div>
                           <p className="font-bold text-foreground">{option.label}</p>
                           {option.message ? (
-                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{option.message}</p>
+                            <p className="text-caption text-muted-foreground mt-1 leading-relaxed">{option.message}</p>
                           ) : null}
                         </div>
                         {selected && <CheckCircle2 size={18} className="text-primary shrink-0 mt-0.5" />}
                       </div>
                       {rule.status ? (
                         <span
-                          className={`inline-flex mt-3 rounded-full border px-2.5 py-1 text-[10px] font-bold ${statusMeta.className}`}
+                          className={`inline-flex mt-3 rounded-full border px-2.5 py-1 text-caption font-bold ${statusMeta.className}`}
                         >
                           {statusMeta.label}
                         </span>
@@ -1076,8 +1076,8 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
               </div>
 
               <div className={`mt-5 rounded-2xl border p-4 ${selectedPersonalizationStatus.className}`}>
-                <p className="text-sm font-bold">Selección actual: {selectedPersonalizationRule.label}</p>
-                <p className="text-sm mt-1">
+                <p className="text-label font-bold">Selección actual: {selectedPersonalizationRule.label}</p>
+                <p className="text-label mt-1">
                   {selectedPersonalizationRule.message ||
                     "Nuestro equipo validará técnica, área de impresión, material, cantidad y viabilidad del arte."}
                 </p>
@@ -1085,7 +1085,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
 
               <div className="mt-4 bg-primary/5 border border-primary/20 rounded-2xl p-4 flex gap-3">
                 <Info size={18} className="text-primary shrink-0 mt-0.5" />
-                <p className="text-sm text-foreground">
+                <p className="text-label text-foreground">
                   No necesitas subir logo aquí. Tu asesor validará arte, material, área, colores, cantidad y viabilidad.
                   {personalizationCapabilities?.restriction_note
                     ? ` ${personalizationCapabilities.restriction_note}`
@@ -1095,17 +1095,17 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
             </section>
 
             <section className="bg-card rounded-3xl border border-border shadow-sm p-6">
-              <h2 className="font-bold text-foreground mb-4 flex items-center gap-2">
+              <h2 className="text-card-title text-foreground mb-4 flex items-center gap-2">
                 <Clock size={18} className="text-primary" /> Entrega estimada
               </h2>
               <p className="font-semibold text-foreground">{deliveryEstimate}</p>
-              <p className="text-sm text-muted-foreground mt-2">{deliveryNote}</p>
+              <p className="text-label text-muted-foreground mt-2">{deliveryNote}</p>
             </section>
 
             <section className="bg-dark-section p-6 rounded-3xl shadow-xl border border-dark-section text-dark-section-foreground">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
                 <div>
-                  <label className="block text-sm text-dark-section-foreground/60 mb-2">Cantidad para cotizar</label>
+                  <label className="block text-label text-dark-section-foreground/60 mb-2">Cantidad para cotizar</label>
 
                   <div className="bg-dark-section/80 rounded-xl p-2 flex items-center justify-between border border-dark-section-foreground/10 w-full mb-3">
                     <button
@@ -1140,7 +1140,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                         key={quickQty}
                         type="button"
                         onClick={() => setQuickQuantity(quickQty)}
-                        className={`rounded-lg border px-2 py-2 text-xs font-bold transition ${
+                        className={`rounded-lg border px-2 py-2 text-caption font-bold transition ${
                           quantity === quickQty
                             ? "bg-primary text-primary-foreground border-primary"
                             : "border-dark-section-foreground/10 text-dark-section-foreground/70 hover:bg-dark-section-foreground/10"
@@ -1150,7 +1150,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                       </button>
                     ))}
                   </div>
-                  <p className="mt-3 text-xs text-dark-section-foreground/60" aria-live="polite">
+                  <p className="mt-3 text-caption text-dark-section-foreground/60" aria-live="polite">
                     {minimumQuantity
                       ? `Cantidad mínima: ${minimumQuantity.toLocaleString("es-MX")} piezas`
                       : "Cantidad mínima por confirmar"}
@@ -1158,19 +1158,19 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 </div>
 
                 <div className="lg:border-l lg:border-dark-section-foreground/10 lg:pl-6">
-                  <p className="text-sm text-dark-section-foreground/60 mb-1">Precio unitario para esta cantidad</p>
+                  <p className="text-label text-dark-section-foreground/60 mb-1">Precio unitario para esta cantidad</p>
                   <div aria-live="polite" aria-atomic="true">
                     {priceLoading ? (
-                      <p className="flex items-center gap-2 text-dark-section-foreground/70 text-sm py-3">
+                      <p className="flex items-center gap-2 text-dark-section-foreground/70 text-label py-3">
                         <Loader2 size={18} className="animate-spin text-primary" /> Consultando precio...
                       </p>
                     ) : priceError ? (
                       <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3">
-                        <p className="text-sm font-bold text-destructive">No pudimos obtener el precio.</p>
+                        <p className="text-label font-bold text-destructive">No pudimos obtener el precio.</p>
                         <button
                           type="button"
                           onClick={() => setPriceReloadToken((token) => token + 1)}
-                          className="mt-2 text-xs font-bold text-dark-section-foreground underline underline-offset-4"
+                          className="mt-2 text-caption font-bold text-dark-section-foreground underline underline-offset-4"
                         >
                           Reintentar
                         </button>
@@ -1179,16 +1179,16 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                       <>
                         <div className="flex items-end gap-2">
                           <span className="text-4xl font-black text-success">${formatMoney(unitPrice)}</span>
-                          <span className="text-sm text-dark-section-foreground/60 mb-1.5">
+                          <span className="text-label text-dark-section-foreground/60 mb-1.5">
                             {activePriceQuote?.currency ?? "MXN"} · antes de IVA e impresión
                           </span>
                         </div>
                         <div className="mt-4 pt-4 border-t border-dark-section-foreground/10">
-                          <p className="text-xs text-dark-section-foreground/50 mb-1">Subtotal estimado</p>
+                          <p className="text-caption text-dark-section-foreground/50 mb-1">Subtotal estimado</p>
                           <p className="text-2xl font-black text-dark-section-foreground">
                             {estimatedTotal !== null ? `$${formatMoney(estimatedTotal)} ${activePriceQuote?.currency ?? "MXN"}` : "Por confirmar"}
                           </p>
-                          <p className="text-[11px] text-dark-section-foreground/50 mt-1">
+                          <p className="text-caption text-dark-section-foreground/50 mt-1">
                             Estimación antes de IVA e impresión. Se recalculará al enviar.
                           </p>
                         </div>
@@ -1196,13 +1196,13 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                     ) : priceStatus === "request_quote" ? (
                       <div className="rounded-xl border border-primary/30 bg-primary/10 p-3">
                         <p className="text-lg font-black text-dark-section-foreground">Precio por confirmar</p>
-                        <p className="text-xs text-dark-section-foreground/60 mt-1">
+                        <p className="text-caption text-dark-section-foreground/60 mt-1">
                           Puedes agregarlo a la solicitud; tu asesor confirmará el precio.
                         </p>
                       </div>
                     ) : priceStatus === "below_minimum" ? (
                       <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
-                        <p className="text-sm font-bold text-dark-section-foreground">
+                        <p className="text-label font-bold text-dark-section-foreground">
                           Cantidad mínima: {minimumQuantity ? minimumQuantity.toLocaleString("es-MX") : "mayor"}{" "}
                           piezas
                         </p>
@@ -1210,7 +1210,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                           <button
                             type="button"
                             onClick={() => setSafeQuantity(minimumQuantity)}
-                            className="mt-2 text-xs font-bold text-primary underline underline-offset-4"
+                            className="mt-2 text-caption font-bold text-primary underline underline-offset-4"
                           >
                             Ajustar a la cantidad mínima
                           </button>
@@ -1218,19 +1218,19 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                       </div>
                     ) : priceStatus === "unavailable" ? (
                       <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3">
-                        <p className="text-sm font-bold text-destructive">No disponible para cotización</p>
+                        <p className="text-label font-bold text-destructive">No disponible para cotización</p>
                       </div>
                     ) : (
-                      <p className="text-sm text-dark-section-foreground/60 py-3">Indica una cantidad para consultar el precio.</p>
+                      <p className="text-label text-dark-section-foreground/60 py-3">Indica una cantidad para consultar el precio.</p>
                     )}
                   </div>
 
-                  <p className="text-xs text-dark-section-foreground/50 mt-3">{priceNote}</p>
+                  <p className="text-caption text-dark-section-foreground/50 mt-3">{priceNote}</p>
                 </div>
               </div>
 
               {identityRequired && !currentOfferId && (
-                <p role="status" className="mb-3 text-sm text-muted-foreground">
+                <p role="status" className="mb-3 text-label text-muted-foreground">
                   {needsOfferLookup && resolvedOffer?.key !== offerLookupKey
                     ? "Confirmando la identidad de la variante..."
                     : "No pudimos identificar esta variante. Elige otra opción o vuelve al catálogo."}
@@ -1255,15 +1255,15 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
                 </button>
               </div>
 
-              <p className="text-xs text-dark-section-foreground/60 text-center mt-4">
+              <p className="text-caption text-dark-section-foreground/60 text-center mt-4">
                 Sin pago en línea. La propuesta formal será validada por nuestro equipo comercial.
               </p>
             </section>
 
             {specifications.length > 0 && (
               <section aria-label="Especificaciones del producto" className="rounded-2xl border border-border bg-card p-4">
-                <h3 className="mb-3 font-bold text-foreground">Especificaciones</h3>
-                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <h3 className="text-card-title mb-3 text-foreground">Especificaciones</h3>
+                <dl className="grid gap-3 text-label sm:grid-cols-2">
                   {specifications.map(({ label, value }) => (
                     <div key={label}>
                       <dt className="font-semibold text-foreground">{label}</dt>
@@ -1274,7 +1274,7 @@ export default function ProductDetailView({ productId, modelKey, variantSku, onB
               </section>
             )}
 
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-label">
               <div className="bg-card border border-border rounded-2xl p-4">
                 <p className="font-bold text-foreground mb-1">Clave</p>
                 <p className="text-muted-foreground">{productClave || "Por confirmar"}</p>

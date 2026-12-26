@@ -21,18 +21,18 @@ export default function HomeHero({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
           <div className="lg:col-span-6">
-            <p className="text-sm font-semibold uppercase tracking-wide text-primary mb-4">
+            <p className="text-label font-semibold uppercase tracking-wide text-primary mb-4">
               Promocionales para empresas
             </p>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-foreground leading-tight mb-6">
+            <h1 className="text-display text-foreground mb-6">
               Artículos promocionales que dejan marca.
             </h1>
-            <p className="hidden sm:block text-lg text-muted-foreground mb-10 max-w-xl">
+            <p className="hidden sm:block text-lead text-muted-foreground mb-10 max-w-xl">
               Explora productos para tu empresa o cuéntanos tu proyecto.
               <br />
               Te ayudamos a encontrar opciones y avanzar con claridad.
             </p>
-            <p className="sm:hidden text-base text-muted-foreground mb-8">
+            <p className="sm:hidden text-lead text-muted-foreground mb-8">
               Explora productos o cuéntanos tu proyecto.
               <br />
               Te ayudamos a encontrar opciones claras.
@@ -40,7 +40,7 @@ export default function HomeHero({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
               <div className="rounded-xl border border-border bg-card p-5 flex flex-col gap-4">
-                <p className="text-sm font-semibold text-foreground">Sé qué producto necesito</p>
+                <p className="text-label font-semibold text-foreground">Sé qué producto necesito</p>
                 <button
                   type="button"
                   onClick={onExploreCatalog}
@@ -51,7 +51,7 @@ export default function HomeHero({
               </div>
 
               <div className="rounded-xl border border-border bg-card p-5 flex flex-col gap-4">
-                <p className="text-sm font-semibold text-foreground">Tengo un proyecto</p>
+                <p className="text-label font-semibold text-foreground">Tengo un proyecto</p>
                 {/* Ruta B: navega al Project Brief (RB2, sin escritura). */}
                 <button
                   type="button"

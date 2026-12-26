@@ -488,7 +488,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
     <div className="pb-20 bg-surface min-h-screen">
       <div className="bg-dark-section text-dark-section-foreground py-12 px-4">
         <div className="max-w-7xl mx-auto text-center">
-          <h1 className="text-3xl sm:text-4xl font-extrabold mb-4">Catálogo Mayorista</h1>
+          <h1 className="text-page-title mb-4">Catálogo Mayorista</h1>
           <p className="text-dark-section-foreground/60 max-w-2xl mx-auto mb-8">
             Consulta el catálogo; disponibilidad por confirmar.
           </p>
@@ -509,7 +509,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
 
       <div ref={catalogTopRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 scroll-mt-24">
         {/* Breadcrumb */}
-        <nav className="text-xs sm:text-sm text-muted-foreground mb-4 flex items-center gap-2 flex-wrap">
+        <nav className="text-caption sm:text-label text-muted-foreground mb-4 flex items-center gap-2 flex-wrap">
           <button type="button" onClick={clearAll} className="hover:text-foreground font-semibold">
             Catálogo
           </button>
@@ -537,7 +537,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             trigger={
               <button
                 type="button"
-                className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-label font-semibold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <SlidersHorizontal size={16} />
                 {activeFilterCount > 0 ? `Filtros · ${activeFilterCount}` : "Filtros"}
@@ -566,7 +566,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             <button
               type="button"
               onClick={removeCategoryChip}
-              className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-full font-semibold"
+              className="inline-flex items-center gap-1 text-caption bg-primary/10 text-primary px-3 py-1.5 rounded-full font-semibold"
             >
               {activeCategory.name} <X size={12} />
             </button>
@@ -575,7 +575,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             <button
               type="button"
               onClick={removeSubcategoryChip}
-              className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary px-3 py-1.5 rounded-full font-semibold"
+              className="inline-flex items-center gap-1 text-caption bg-primary/10 text-primary px-3 py-1.5 rounded-full font-semibold"
             >
               {activeSubcategory.subcategory_name} <X size={12} />
             </button>
@@ -584,7 +584,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             <button
               type="button"
               onClick={removeEcoChip}
-              className="inline-flex items-center gap-1 text-xs bg-success/10 text-success px-3 py-1.5 rounded-full font-semibold"
+              className="inline-flex items-center gap-1 text-caption bg-success/10 text-success px-3 py-1.5 rounded-full font-semibold"
             >
               Ecológicos <X size={12} />
             </button>
@@ -596,7 +596,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                 setInputValue("");
                 updateParams({ q: null, page: null });
               }}
-              className="inline-flex items-center gap-1 text-xs bg-secondary text-secondary-foreground px-3 py-1.5 rounded-full font-semibold"
+              className="inline-flex items-center gap-1 text-caption bg-secondary text-secondary-foreground px-3 py-1.5 rounded-full font-semibold"
             >
               "{q}" <X size={12} />
             </button>
@@ -612,7 +612,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                 key={cat.slug ?? "todos"}
                 type="button"
                 onClick={() => selectCategory(cat.slug)}
-                className={`text-sm px-3 py-1.5 rounded-full border transition font-semibold ${
+                className={`text-label px-3 py-1.5 rounded-full border transition font-semibold ${
                   active
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-card text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
@@ -626,7 +626,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             <button
               type="button"
               onClick={toggleEco}
-              className={`text-sm px-3 py-1.5 rounded-full border transition font-semibold inline-flex items-center gap-1 ${
+              className={`text-label px-3 py-1.5 rounded-full border transition font-semibold inline-flex items-center gap-1 ${
                 ecoOnly
                   ? "bg-success text-success-foreground border-success"
                   : "bg-card text-muted-foreground border-border hover:border-success/50"
@@ -643,7 +643,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             <button
               type="button"
               onClick={() => selectSubcategory(null)}
-              className={`text-xs px-3 py-1 rounded-full transition font-semibold ${
+              className={`text-caption px-3 py-1 rounded-full transition font-semibold ${
                 !selectedSubcategorySlug
                   ? "bg-primary/10 text-primary"
                   : "bg-secondary text-muted-foreground hover:text-foreground"
@@ -658,7 +658,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                   key={sub.subcategory_slug}
                   type="button"
                   onClick={() => selectSubcategory(sub.subcategory_slug)}
-                  className={`text-xs px-3 py-1 rounded-full transition font-semibold ${
+                  className={`text-caption px-3 py-1 rounded-full transition font-semibold ${
                     active ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -671,7 +671,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-full font-semibold bg-secondary text-muted-foreground hover:text-foreground transition"
+                    className="inline-flex items-center gap-1 text-caption px-3 py-1 rounded-full font-semibold bg-secondary text-muted-foreground hover:text-foreground transition"
                   >
                     <MoreHorizontal size={14} /> Más subcategorías ({overflowSubs.length})
                   </button>
@@ -684,7 +684,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                       className="flex items-center justify-between gap-4"
                     >
                       <span>{sub.subcategory_name}</span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-caption text-muted-foreground">
                         {Number(sub.product_count).toLocaleString("es-MX")}
                       </span>
                     </DropdownMenuItem>
@@ -697,9 +697,9 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
 
         {activeFilterCount > 0 && (
           <div className="hidden md:flex items-center gap-2 mb-6">
-            <span className="text-xs text-muted-foreground">Filtros activos:</span>
+            <span className="text-caption text-muted-foreground">Filtros activos:</span>
             {q && (
-              <span className="inline-flex items-center gap-1 text-xs bg-secondary text-secondary-foreground px-3 py-1 rounded-full">
+              <span className="inline-flex items-center gap-1 text-caption bg-secondary text-secondary-foreground px-3 py-1 rounded-full">
                 "{q}"
                 <button
                   onClick={() => {
@@ -715,7 +715,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
             <button
               type="button"
               onClick={clearAll}
-              className="ml-auto text-xs font-semibold text-muted-foreground hover:text-destructive underline"
+              className="ml-auto text-caption font-semibold text-muted-foreground hover:text-destructive underline"
             >
               Limpiar filtros
             </button>
@@ -732,7 +732,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
           ) : errorList ? (
             <div className="text-center py-20 text-destructive">
               <p className="font-semibold mb-2">No pudimos cargar el catálogo.</p>
-              <button onClick={() => fetchProducts()} className="mt-2 text-primary underline text-sm">
+              <button onClick={() => fetchProducts()} className="mt-2 text-primary underline text-label">
                 Reintentar
               </button>
             </div>
@@ -742,7 +742,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                 No encontramos productos con esos filtros. Prueba cambiar la subcategoría o limpiar filtros.
               </p>
               {activeFilterCount > 0 && (
-                <button type="button" onClick={clearAll} className="text-primary font-semibold underline text-sm">
+                <button type="button" onClick={clearAll} className="text-primary font-semibold underline text-label">
                   Limpiar filtros
                 </button>
               )}
@@ -750,7 +750,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
           ) : (
             <>
               {totalCount !== null && totalCount > 0 && (
-                <p className="text-sm text-muted-foreground mb-4">
+                <p className="text-label text-muted-foreground mb-4">
                   Mostrando{" "}
                   <strong className="text-foreground">
                     {((page - 1) * PAGE_SIZE + 1).toLocaleString("es-MX")}–
@@ -780,7 +780,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                       onClick={() => onOpenProduct(prod.id, prod.model_key, prod.model_key ? prod.selected_variant_sku : null)}
                     >
                       <div className="aspect-square bg-white relative flex items-center justify-center overflow-hidden">
-                        <div className="absolute top-3 left-3 bg-card/90 backdrop-blur px-2 py-1 rounded-md text-[10px] font-bold text-foreground border border-border z-10 max-w-[70%] truncate">
+                        <div className="absolute top-3 left-3 bg-card/90 backdrop-blur px-2 py-1 rounded-md text-caption font-bold text-foreground border border-border z-10 max-w-[70%] truncate">
                           {prod.categoria_nombre ?? "General"}
                           {prod.subcategoria_nombre ? ` · ${prod.subcategoria_nombre}` : ""}
                         </div>
@@ -795,14 +795,14 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                       </div>
 
                       <div className="p-5">
-                        <h3 className="font-bold text-foreground mb-2 line-clamp-1">{nombre}</h3>
+                        <h3 className="text-card-title text-foreground mb-2 line-clamp-2">{nombre}</h3>
                         {prod.model_key && prod.eligible_variant_count > 1 ? (
-                          <p className="text-xs text-muted-foreground mb-2">
+                          <p className="text-caption text-muted-foreground mb-2">
                             {prod.eligible_variant_count.toLocaleString("es-MX")} variantes disponibles
                           </p>
                         ) : null}
                         {conPrecio ? (
-                          <p className="text-muted-foreground text-sm mb-4">
+                          <p className="text-muted-foreground text-label mb-4">
                             {prod.is_exact_variant_match ? "Precio" : "Desde"}{" "}
                             <strong className="text-foreground">
                               {precio.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}
@@ -815,9 +815,9 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                             )}
                           </p>
                         ) : (
-                          <p className="text-muted-foreground text-sm mb-4">Precio a cotizar</p>
+                          <p className="text-muted-foreground text-label mb-4">Precio a cotizar</p>
                         )}
-                        <button className="w-full bg-secondary hover:bg-primary/10 text-secondary-foreground hover:text-primary font-semibold py-2 rounded-lg transition-colors border border-transparent hover:border-primary/20 text-sm">
+                        <button className="w-full bg-secondary hover:bg-primary/10 text-secondary-foreground hover:text-primary font-semibold py-2 rounded-lg transition-colors border border-transparent hover:border-primary/20 text-label">
                           Ver Detalles
                         </button>
                       </div>
@@ -834,18 +834,18 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                       type="button"
                       onClick={() => goToPage(page - 1)}
                       disabled={page <= 1 || loadingList}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-sm font-semibold disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-label font-semibold disabled:opacity-40"
                     >
                       <ChevronLeft size={16} /> Anterior
                     </button>
-                    <span className="text-sm text-muted-foreground font-medium px-2">
+                    <span className="text-label text-muted-foreground font-medium px-2">
                       Página {page} de {totalPages}
                     </span>
                     <button
                       type="button"
                       onClick={() => goToPage(page + 1)}
                       disabled={page >= totalPages || loadingList}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-sm font-semibold disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-label font-semibold disabled:opacity-40"
                     >
                       Siguiente <ChevronRight size={16} />
                     </button>
@@ -857,7 +857,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                       type="button"
                       onClick={() => goToPage(page - 1)}
                       disabled={page <= 1 || loadingList}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-sm font-semibold hover:border-primary/50 disabled:opacity-40 disabled:hover:border-border"
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-label font-semibold hover:border-primary/50 disabled:opacity-40 disabled:hover:border-border"
                     >
                       <ChevronLeft size={16} /> Anterior
                     </button>
@@ -873,7 +873,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                           onClick={() => goToPage(n)}
                           disabled={loadingList}
                           aria-current={n === page ? "page" : undefined}
-                          className={`min-w-9 px-3 py-2 rounded-lg border text-sm font-semibold transition ${
+                          className={`min-w-9 px-3 py-2 rounded-lg border text-label font-semibold transition ${
                             n === page
                               ? "bg-primary text-primary-foreground border-primary"
                               : "bg-card text-foreground border-border hover:border-primary/50"
@@ -887,7 +887,7 @@ export default function CatalogView({ onOpenProduct }: CatalogViewProps) {
                       type="button"
                       onClick={() => goToPage(page + 1)}
                       disabled={page >= totalPages || loadingList}
-                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-sm font-semibold hover:border-primary/50 disabled:opacity-40 disabled:hover:border-border"
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-border bg-card text-label font-semibold hover:border-primary/50 disabled:opacity-40 disabled:hover:border-border"
                     >
                       Siguiente <ChevronRight size={16} />
                     </button>

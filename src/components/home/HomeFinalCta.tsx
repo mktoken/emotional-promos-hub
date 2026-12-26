@@ -10,7 +10,7 @@ export default function HomeFinalCta({ onExploreCatalog, onTellProject }: HomeFi
     <section className="py-16 sm:py-20 bg-surface" aria-labelledby="final-cta-title">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="rounded-2xl border border-border border-t-4 border-t-primary bg-card px-6 py-10 sm:px-12 sm:py-14 text-center">
-          <h2 id="final-cta-title" className="text-3xl sm:text-4xl font-extrabold text-foreground mb-4">
+          <h2 id="final-cta-title" className="text-section-title text-foreground mb-4">
             Empieza por el camino que ya tienes claro
           </h2>
           <p className="text-lg text-muted-foreground mb-8">Explora productos o cuéntanos lo que necesitas.</p>

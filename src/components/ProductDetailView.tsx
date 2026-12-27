@@ -175,7 +175,7 @@ const enrichLegacyProductWithVariantContext = (
       const candidateLabel = candidate ? resolveProductVariantLabel(null, candidate) : null;
       const existingLabel = normalizePublicColorLabel(variant.color_nombre);
       if (sku && variantSkuCounts.get(sku) === 1 && candidate && id && !assignedOfferIds.has(id) &&
-        candidateLabel && (!existingLabel ||
+        (!existingLabel || !candidateLabel ||
           existingLabel.toLocaleLowerCase("es-MX") === candidateLabel.toLocaleLowerCase("es-MX"))) {
         context = candidate;
       }

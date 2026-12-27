@@ -9,3 +9,9 @@ export function cdoColorName(color: unknown, fallback?: unknown): string | null 
   }
   return null;
 }
+
+// Omitir la columna evita enviar null al upsert cuando CDO no informa un nombre.
+export function cdoColorFields(color: unknown, fallback?: unknown): { color_nombre?: string } {
+  const name = cdoColorName(color, fallback);
+  return name === null ? {} : { color_nombre: name };
+}

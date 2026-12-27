@@ -1808,6 +1808,12 @@ export function ItemEditor({
         </CollapsibleContent>
       </Collapsible>
 
+      {local.notes_internal && (
+        <div className="rounded-md border border-amber-500/50 bg-amber-50 p-2 text-xs text-amber-900">
+          <p className="font-medium">Nota interna</p>
+          <p>{local.notes_internal}</p>
+        </div>
+      )}
       <div>
         <Label>Notas de partida</Label>
         <Textarea

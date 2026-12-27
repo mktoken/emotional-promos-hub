@@ -114,6 +114,12 @@ try {
       else assert.equal(before.applied_level,level-1);
     });
   }
+  const for250 = await quote(FOR,250,C), forMin = await quote(FOR,15,C);
+  check("La tarjeta debe usar el precio al mínimo", () => {
+    assert.equal(for250.minimum_quantity,15);
+    assert.equal(Number(for250.unit_price_mxn),126.69);
+    assert.equal(Number(forMin.unit_price_mxn),180.25);
+  });
   const g4 = await quote(G4,250,C);
   check("G4 conserva configuración y override", () => {
     assert.equal(Number(g4.applied_unit_cost),8); assert.equal(Number(g4.applied_multiplier),1.85);

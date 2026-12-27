@@ -66,6 +66,13 @@ const client = {
     calls.push([name,args]);
     if(name==="is_staff") return {data:args._uid==="staff",error:null};
     if(name==="calculate_product_price_v2") {
+      // Misma escala sintética que fixture.sql, con dos niveles comerciales.
+      if(args.p_rule_set_id===C && args.p_producto_b2b_id===OTHER) {
+        const q=args.p_quantity;
+        return {data:[q<15
+          ? {status:"below_minimum",minimum_quantity:15,unit_price_mxn:null}
+          : {status:"valid",minimum_quantity:15,unit_price_mxn:q>=250?"126.69":"180.25"}],error:null};
+      }
       return {data:[args.p_quantity<687
         ? {status:"below_minimum",minimum_quantity:687,unit_price_mxn:null}
         : {status:"valid",minimum_quantity:687,unit_price_mxn:"3.82"}],error:null};
@@ -131,6 +138,10 @@ assert.equal(r.status,200); assert.equal(r.body.status,"certified");
 assert.equal(data.catalog_price_cache_v2_generations[0].rule_set_id,C);
 assert.equal(data.catalog_price_cache_v2_shadow.length,2);
 assert.ok(data.catalog_price_cache_v2_shadow.every(x=>x.rule_set_id===C && x.calculation_version==="v2-shadow-d010"));
+const otherShadow=data.catalog_price_cache_v2_shadow.find(x=>x.product_id===OTHER);
+assert.equal(otherShadow.minimum_quantity,15);
+assert.equal(otherShadow.price_before_tax_mxn,180.25,"El precio de la tarjeta debe corresponder al mínimo");
+assert.ok(calls.some(([name,a])=>name==="calculate_product_price_v2" && a.p_producto_b2b_id===OTHER && a.p_quantity===15));
 const n=writes.length;
 r=await invoke(shadow);
 assert.equal(r.status,200); assert.equal(r.body.reused,true); assert.equal(writes.length,n);

@@ -353,7 +353,11 @@ Deno.serve(async (req) => {
           let requestedQty = BASE_QUANTITY;
           let resolvedViaMoq = false;
 
-          if (engineRow && needsMoqRetry(engineRow)) {
+          // En D-010 la tarjeta debe reflejar el precio válido al mínimo.
+          // Un precio válido a 250 puede pertenecer a otro nivel comercial.
+          const needsCandidateMinimum = isD010 && engineRow?.status === "valid" &&
+            (engineRow.minimum_quantity ?? 0) > 0 && engineRow.minimum_quantity !== requestedQty;
+          if (engineRow && (needsMoqRetry(engineRow) || needsCandidateMinimum)) {
             const moq = engineRow.minimum_quantity as number;
             const { data: retryData, error: retryErr } = await admin.rpc("calculate_product_price_v2", {
               p_producto_b2b_id: productId,

@@ -638,6 +638,32 @@ describe("ProductDetailView PDP simplificada", () => {
     }));
   });
 
+  it("vincula el SKU único y conserva stock cuando el color recibido es inválido", async () => {
+    const productId = "8b8ca8a9-ddc9-41ae-80db-f8e9dbded36d";
+    const offerId = "b548afd8-31e8-4e27-b3cf-62effd63ca1f";
+    const sku = "CDO|BP190_AZUL_COLOR_TINTA_NEGRO";
+    maybeSingleMock.mockResolvedValue({ data: {
+      id: productId, id_interno: "BP190", sku_base: null, categoria_principal: "Bolígrafos",
+      datos_generales: { nombre: "Vivid" },
+      variantes: [{ sku_variante: sku, color_code: "3059" }],
+      imagenes: [], motor_de_personalizacion: null, activo: true, updated_at: null,
+    }, error: null });
+    rpcMock.mockResolvedValue({ data: [{
+      producto_b2b_id: productId, oferta_id: offerId, stored_variant_sku: sku,
+      display_sku: null, sku_scope: "NONE", color_code: "3059",
+      color_nombre: "[object Object]", variant_value: "[object Object]",
+      material: null, stock_status: "disponible", stock_qty: 109,
+    }], error: null });
+    const onAddToQuote = vi.fn();
+    render(<ProductDetailView productId={productId} onBack={vi.fn()} onAddToQuote={onAddToQuote} />);
+    await waitFor(() => expect(screen.getByText("Vivid")).toBeInTheDocument());
+    expect(screen.getAllByText("Stock disponible: 109 piezas").length).toBeGreaterThan(0);
+    expect(screen.getByRole("combobox", { name: "Color o variante" })).toHaveDisplayValue(/Color por confirmar/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Agregar a mi solicitud" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Agregar a mi solicitud" }));
+    expect(onAddToQuote).toHaveBeenCalledWith(expect.objectContaining({ productId, variantOfferId: offerId }));
+  });
+
   it("no asocia por código cuando la relación es ambigua o contradictoria", async () => {
     const productId = "8b8ca8a9-ddc9-41ae-80db-f8e9dbded36d";
     const idA = "b548afd8-31e8-4e27-b3cf-62effd63ca1f";

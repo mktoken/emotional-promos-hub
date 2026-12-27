@@ -8286,6 +8286,33 @@ export type Database = {
           variants: Json
         }[]
       }
+      get_public_legacy_variant_context_v1: {
+        Args: { p_producto_b2b_id: string }
+        Returns: {
+          color_code: string
+          color_nombre: string
+          display_sku: string
+          material: string
+          oferta_id: string
+          producto_b2b_id: string
+          sku_scope: string
+          stock_qty: number
+          stock_status: string
+          stored_variant_sku: string
+          variant_value: string
+        }[]
+      }
+      get_public_model_variant_offer_identity_v1: {
+        Args: {
+          p_model_key: string
+          p_producto_b2b_id: string
+          p_variant_sku: string
+          p_variant_value: string
+        }
+        Returns: {
+          oferta_id: string
+        }[]
+      }
       get_public_product_price_quote: {
         Args: { p_producto_b2b_id: string; p_quantity: number }
         Returns: {
@@ -8321,31 +8348,6 @@ export type Database = {
           precio_unitario_mxn: number
           price_status: string
           tax_included: boolean
-        }[]
-      }
-      get_public_model_variant_offer_identity_v1: {
-        Args: {
-          p_model_key: string
-          p_producto_b2b_id: string
-          p_variant_sku: string | null
-          p_variant_value: string | null
-        }
-        Returns: { oferta_id: string }[]
-      }
-      get_public_legacy_variant_context_v1: {
-        Args: { p_producto_b2b_id: string }
-        Returns: {
-          color_code: string
-          color_nombre: string
-          display_sku: string
-          material: string
-          oferta_id: string
-          producto_b2b_id: string
-          sku_scope: string
-          stock_qty: number
-          stock_status: string
-          stored_variant_sku: string
-          variant_value: string
         }[]
       }
       get_public_product_variant_context_v1: {

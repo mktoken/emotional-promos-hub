@@ -6,6 +6,7 @@
 // - no expone costos al frontend público (solo devuelve counters).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { planG4PriceScales, type G4ScaleConflict } from "../_shared/g4-price-scales.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -547,7 +548,9 @@ Deno.serve(async (req) => {
       provider_raw_product_id: string | null;
       codigo_producto: string;
       modelo: string | null;
-      conflicts: Array<{ min_qty: number; unit_costs: number[] }>;
+      reason: "empty_scales" | "invalid_scales" | "conflicting_prices";
+      invalid_count: number;
+      conflicts: G4ScaleConflict[];
     }> = [];
 
     try {
@@ -637,54 +640,32 @@ Deno.serve(async (req) => {
           }
           const oferta_id = ofertaRow.id as string;
 
-          // 3.3 reemplazar escalas — con validación anti-duplicados por min_qty.
-          // - dedupe exacto (mismo min_qty + mismo unit_cost) es seguro.
-          // - más de un unit_cost distinto por min_qty => manual_review:
-          //     no borrar, no insertar, mantener datos anteriores intactos.
-          const priced = p.escalas
-            .filter((e) => e.precio !== null && e.precio > 0)
-            .map((e) => ({ min_qty: e.min_qty ?? 1, unit_cost: e.precio as number }));
-
-          // Detectar conflictos por min_qty.
-          const byMin = new Map<number, Set<number>>();
-          for (const row of priced) {
-            const set = byMin.get(row.min_qty) ?? new Set<number>();
-            set.add(row.unit_cost);
-            byMin.set(row.min_qty, set);
-          }
-          const conflicts: Array<{ min_qty: number; unit_costs: number[] }> = [];
-          for (const [min_qty, costs] of byMin) {
-            if (costs.size > 1) {
-              conflicts.push({ min_qty, unit_costs: Array.from(costs).sort((a, b) => a - b) });
-            }
-          }
-
-          if (conflicts.length > 0) {
-            // Bloqueo: preservar snapshot anterior, registrar y continuar.
+          // 3.3 Validate the entire ladder before deleting stored prices.
+          const scalePlan = planG4PriceScales(p.escalas);
+          if (scalePlan.status === "review") {
+            // Preserve the existing ladder when the source is incomplete or
+            // contains contradictory prices.
             escalas_manual_review++;
             if (escalas_manual_review_sample.length < 20) {
               escalas_manual_review_sample.push({
                 provider_raw_product_id,
                 codigo_producto: p.codigo_producto,
                 modelo: p.model,
-                conflicts,
+                reason: scalePlan.reason,
+                invalid_count: scalePlan.invalid_count,
+                conflicts: scalePlan.conflicts,
               });
             }
             console.log("g4_escalas_manual_review", {
               provider_raw_product_id,
               codigo_producto: p.codigo_producto,
               modelo: p.model,
-              conflicts,
+              reason: scalePlan.reason,
+              invalid_count: scalePlan.invalid_count,
+              conflicts: scalePlan.conflicts,
             });
           } else {
-            // Reemplazo atómico: eliminar sólo las filas g4_precios_escala de la oferta
-            // e insertar la escalera actual deduplicada por (min_qty, unit_cost).
-            const dedupMap = new Map<string, { min_qty: number; unit_cost: number }>();
-            for (const row of priced) {
-              const key = `${row.min_qty}|${row.unit_cost}`;
-              if (!dedupMap.has(key)) dedupMap.set(key, row);
-            }
-            const escalasRows = Array.from(dedupMap.values()).map((row) => ({
+            const escalasRows = scalePlan.tiers.map((row) => ({
               oferta_id,
               proveedor_id,
               min_qty: row.min_qty,

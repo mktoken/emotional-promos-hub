@@ -20,6 +20,11 @@ function setup(options = {}) {
   const offer = { id: offerId, ...options.offer };
   const result = (data) => ({ data, error: null });
   const supabase = {
+    rpc(name, args) {
+      writes.push({ table: name, operation: "rpc", value: args });
+      if (options.rpcError) return Promise.resolve({ data: null, error: { message: "fallo simulado" } });
+      return Promise.resolve(result(args.p_escalas.length));
+    },
     from(table) {
       let operation = "read";
       const chain = {
@@ -85,8 +90,8 @@ test("pilot writes only the matching existing offer and its scales", async () =>
   assert.equal(body.stock_attempted, 0);
   assert.deepEqual(env.writes.map(({ table, operation }) => table + ":" + operation), [
     "provider_import_batches:insert", "provider_raw_products:update",
-    "producto_proveedor_ofertas:update", "producto_precio_escalas:delete",
-    "producto_precio_escalas:insert", "provider_import_batches:update",
+    "producto_proveedor_ofertas:update", "replace_g4_product_price_scales_v1:rpc",
+    "provider_import_batches:update",
   ]);
   assert.equal(env.writes[0].value.items_received, 1);
 });
@@ -122,4 +127,14 @@ test("dry run remains read only", async () => {
   assert.equal(status, 200);
   assert.equal(body.items_in_block, 1);
   assert.equal(env.writes.length, 0);
+});
+
+test("RPC failures mark the pilot as failed without a client-side delete", async () => {
+  const env = setup({ rpcError: true });
+  const { status, body } = await call(env, params());
+  assert.equal(status, 500);
+  assert.equal(body.ok, false);
+  assert.equal(body.items_failed, 1);
+  assert.equal(env.writes.some(({ operation }) => operation === "delete"), false);
+  assert.equal(env.writes.filter(({ operation }) => operation === "rpc").length, 1);
 });

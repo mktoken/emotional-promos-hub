@@ -727,28 +727,19 @@ Deno.serve(async (req) => {
               conflicts: scalePlan.conflicts,
             });
           } else {
-            const escalasRows = scalePlan.tiers.map((row) => ({
-              oferta_id,
-              proveedor_id,
-              min_qty: row.min_qty,
-              max_qty: null as number | null,
-              unit_cost: row.unit_cost,
-              currency: "MXN",
-              source_field: "g4_precios_escala",
-            }));
-
-            const { error: delErr } = await supabase
-              .from("producto_precio_escalas")
-              .delete()
-              .eq("oferta_id", oferta_id)
-              .eq("source_field", "g4_precios_escala");
-            if (delErr) throw new Error(`escalas delete: ${delErr.message}`);
-
-            if (escalasRows.length > 0) {
-              const { error: escErr } = await supabase
-                .from("producto_precio_escalas")
-                .insert(escalasRows);
-              if (escErr) throw new Error(`escalas insert: ${escErr.message}`);
+            // PostgREST executes the RPC in one database transaction. An insert
+            // failure rolls back the delete and preserves the previous ladder.
+            const { data: insertedCount, error: scaleErr } = await supabase.rpc(
+              "replace_g4_product_price_scales_v1",
+              {
+                p_oferta_id: oferta_id,
+                p_proveedor_id: proveedor_id,
+                p_escalas: scalePlan.tiers,
+              },
+            );
+            if (scaleErr) throw new Error(`escalas RPC: ${scaleErr.message}`);
+            if (insertedCount !== scalePlan.tiers.length) {
+              throw new Error("escalas RPC: cantidad devuelta inesperada");
             }
           }
 

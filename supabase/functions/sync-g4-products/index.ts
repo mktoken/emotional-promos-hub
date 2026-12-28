@@ -422,8 +422,37 @@ Deno.serve(async (req) => {
     if (testKey !== PROVIDERS_TEST_KEY) {
       return jsonResponse(401, { ok: false, error: "test_key inválido" });
     }
-    if (!["dry_run", "full"].includes(mode)) {
-      return jsonResponse(400, { ok: false, error: "mode debe ser dry_run o full" });
+    if (!["dry_run", "full", "pilot"].includes(mode)) {
+      return jsonResponse(400, { ok: false, error: "mode debe ser dry_run, full o pilot" });
+    }
+
+    // A pilot may write only the previously identified existing offer.
+    // Reject scope parameters on full/dry_run so a mistaken mode cannot
+    // silently bypass the pilot guard.
+    const scopeKeys = ["expected_sku", "expected_color", "expected_raw_id", "expected_offer_id"];
+    const hasScope = scopeKeys.some((key) => url.searchParams.has(key));
+    if (mode !== "pilot" && hasScope) {
+      return jsonResponse(400, { ok: false, error: "Los parámetros de identidad requieren mode=pilot" });
+    }
+    let pilotScope: { sku: string; color: string; rawId: string; offerId: string } | null = null;
+    if (mode === "pilot") {
+      const required = ["mode", "limit", "offset", "sync_stock", ...scopeKeys];
+      const q = url.searchParams;
+      const sku = q.get("expected_sku") ?? "";
+      const color = q.get("expected_color") ?? "";
+      const rawId = q.get("expected_raw_id") ?? "";
+      const offerId = q.get("expected_offer_id") ?? "";
+      const offsetText = q.get("offset") ?? "";
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (required.some((key) => q.getAll(key).length !== 1) ||
+        q.get("mode") !== "pilot" || q.get("limit") !== "1" ||
+        q.get("sync_stock") !== "false" ||
+        !/^(0|[1-9]\d*)$/.test(offsetText) || !Number.isSafeInteger(Number(offsetText)) ||
+        !sku || sku.trim() !== sku || !color || color.trim() !== color ||
+        !uuid.test(rawId) || !uuid.test(offerId)) {
+        return jsonResponse(400, { ok: false, error: "Parámetros de pilot incompletos o inválidos" });
+      }
+      pilotScope = { sku, color, rawId, offerId };
     }
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -461,6 +490,37 @@ Deno.serve(async (req) => {
     const allProducts = parseG4Xml(soap.decoded);
     const total_received = allProducts.length;
     const block = allProducts.slice(offset, offset + limit);
+
+    if (pilotScope) {
+      const p = block[0];
+      if (block.length !== 1 || !p || p.codigo_producto !== pilotScope.sku ||
+        p.codigo_color !== pilotScope.color) {
+        return jsonResponse(409, { ok: false, mode, error: "La identidad de G4 no coincide con el piloto" });
+      }
+
+      // Refuse to create a new record or clear a populated raw link.
+      const { data: raw, error: rawError } = await supabase
+        .from("provider_raw_products")
+        .select("id, productos_b2b_id, subcategoria")
+        .eq("proveedor_id", proveedor_id)
+        .eq("provider_sku", pilotScope.sku)
+        .maybeSingle();
+      if (rawError || !raw || raw.id !== pilotScope.rawId ||
+        raw.productos_b2b_id !== null || raw.subcategoria !== null) {
+        return jsonResponse(409, { ok: false, mode, error: "Fuente existente del piloto no verificada" });
+      }
+      const { data: offer, error: offerError } = await supabase
+        .from("producto_proveedor_ofertas")
+        .select("id")
+        .eq("provider_raw_product_id", pilotScope.rawId)
+        .eq("variant_sku", pilotScope.sku)
+        .eq("color_code", pilotScope.color)
+        .eq("talla", "")
+        .maybeSingle();
+      if (offerError || !offer || offer.id !== pilotScope.offerId) {
+        return jsonResponse(409, { ok: false, mode, error: "Oferta existente del piloto no verificada" });
+      }
+    }
 
     // Cobertura del bloque
     const coverage = {
@@ -519,7 +579,7 @@ Deno.serve(async (req) => {
         started_at: new Date().toISOString(),
         status: "running",
         mode: "full",
-        items_received: total_received,
+        items_received: mode === "pilot" ? block.length : total_received,
         items_upserted: 0,
         items_failed: 0,
       })
@@ -580,26 +640,26 @@ Deno.serve(async (req) => {
             extras: p.extras,
           };
 
-          const { data: rawRow, error: rawErr } = await supabase
-            .from("provider_raw_products")
-            .upsert(
-              {
-                proveedor_id,
-                provider_sku: p.codigo_producto,
-                batch_id,
-                raw_payload: rawPayload,
-                nombre: p.nombre_producto,
-                descripcion: p.descripcion,
-                categoria: p.linea,
-                subcategoria: null,
-                productos_b2b_id: null,
-                activo: p.activo,
-                last_seen_at: new Date().toISOString(),
-              },
-              { onConflict: "proveedor_id,provider_sku" },
-            )
-            .select("id")
-            .single();
+          const rawValues = {
+            proveedor_id,
+            provider_sku: p.codigo_producto,
+            batch_id,
+            raw_payload: rawPayload,
+            nombre: p.nombre_producto,
+            descripcion: p.descripcion,
+            categoria: p.linea,
+            subcategoria: null,
+            productos_b2b_id: null,
+            activo: p.activo,
+            last_seen_at: new Date().toISOString(),
+          };
+          const rawWrite = mode === "pilot"
+            ? supabase.from("provider_raw_products").update(rawValues)
+              .eq("id", pilotScope!.rawId).eq("proveedor_id", proveedor_id)
+              .eq("provider_sku", p.codigo_producto)
+              .is("productos_b2b_id", null).is("subcategoria", null)
+            : supabase.from("provider_raw_products").upsert(rawValues, { onConflict: "proveedor_id,provider_sku" });
+          const { data: rawRow, error: rawErr } = await rawWrite.select("id").single();
 
           if (rawErr || !rawRow) {
             throw new Error(`raw upsert: ${rawErr?.message ?? "sin id"}`);
@@ -614,26 +674,28 @@ Deno.serve(async (req) => {
             activo: p.activo,
           };
 
-          const { data: ofertaRow, error: ofertaErr } = await supabase
-            .from("producto_proveedor_ofertas")
-            .upsert(
-              {
-                provider_raw_product_id,
-                proveedor_id,
-                variant_sku: p.codigo_producto,
-                color_code: p.codigo_color ?? "",
-                color_nombre: p.nombre_color,
-                talla: "",
-                material: p.material,
-                modelo: p.model,
-                imagen_url,
-                atributos,
-                activo: p.activo,
-              },
-              { onConflict: "provider_raw_product_id,variant_sku,color_code,talla" },
-            )
-            .select("id")
-            .single();
+          const offerValues = {
+            provider_raw_product_id,
+            proveedor_id,
+            variant_sku: p.codigo_producto,
+            color_code: p.codigo_color ?? "",
+            talla: "",
+            color_nombre: p.nombre_color,
+            material: p.material,
+            modelo: p.model,
+            imagen_url,
+            atributos,
+            activo: p.activo,
+          };
+          const offerWrite = mode === "pilot"
+            ? supabase.from("producto_proveedor_ofertas").update(offerValues)
+              .eq("id", pilotScope!.offerId).eq("provider_raw_product_id", provider_raw_product_id)
+              .eq("proveedor_id", proveedor_id).eq("variant_sku", p.codigo_producto)
+              .eq("color_code", p.codigo_color ?? "").eq("talla", "")
+            : supabase.from("producto_proveedor_ofertas").upsert(offerValues, {
+              onConflict: "provider_raw_product_id,variant_sku,color_code,talla",
+            });
+          const { data: ofertaRow, error: ofertaErr } = await offerWrite.select("id").single();
 
           if (ofertaErr || !ofertaRow) {
             throw new Error(`oferta upsert: ${ofertaErr?.message ?? "sin id"}`);
@@ -775,17 +837,19 @@ Deno.serve(async (req) => {
         .from("provider_import_batches")
         .update({
           finished_at: new Date().toISOString(),
-          status: items_failed === 0 ? "ok" : "ok",
+          status: mode === "pilot" && items_failed > 0 ? "error" : "ok",
           items_upserted,
           items_failed,
         })
         .eq("id", batch_id);
 
-      // touch proveedor.last_sync_at
-      await supabase
-        .from("proveedores")
-        .update({ last_sync_at: new Date().toISOString() })
-        .eq("id", proveedor_id);
+      // A one-item pilot does not constitute a full provider sync.
+      if (mode !== "pilot") {
+        await supabase
+          .from("proveedores")
+          .update({ last_sync_at: new Date().toISOString() })
+          .eq("id", proveedor_id);
+      }
     } catch (fatal) {
       await supabase
         .from("provider_import_batches")
@@ -808,9 +872,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    const next_offset = offset + block.length < total_received ? offset + block.length : null;
-    return jsonResponse(200, {
-      ok: true,
+    const next_offset = mode === "pilot"
+      ? null
+      : offset + block.length < total_received ? offset + block.length : null;
+    return jsonResponse(mode === "pilot" && items_failed > 0 ? 500 : 200, {
+      ok: mode !== "pilot" || items_failed === 0,
       mode,
       provider: PROVIDER_CODE,
       batch_id,

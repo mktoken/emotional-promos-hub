@@ -8634,6 +8634,10 @@ export type Database = {
         Args: { p_lock_token: string; p_scope: string; p_ttl_seconds?: number }
         Returns: boolean
       }
+      replace_g4_product_price_scales_v1: {
+        Args: { p_escalas: Json; p_oferta_id: string; p_proveedor_id: string }
+        Returns: number
+      }
       rollback_catalog_price_v2_to_legacy: {
         Args: Record<PropertyKey, never>
         Returns: {

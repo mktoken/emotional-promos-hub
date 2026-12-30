@@ -1,4 +1,4 @@
-// Edge Function: sync-forpromotional-products
+// Edge Function: sync-forpromotional-products | Despliegue coordinado 2026-12-30
 // Build 2 — sincronización ForPromotional / 4Promotional hacia tablas multi-proveedor.
 // - default mode = dry_run (no escribe).
 // - soft-delete DESACTIVADO (pendiente confirmar 2 corridas exitosas).
@@ -11,8 +11,7 @@ import { reconcileForPromotionalItems } from "../_shared/forpromotional-reconcil
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Content-Type": "application/json",
 };
@@ -23,22 +22,44 @@ const ENDPOINT = "https://api-external-clients.4promotional.net/api/products";
 // Columnas esperadas (validación previa a escribir)
 const EXPECTED_COLUMNS: Record<string, string[]> = {
   provider_raw_products: [
-    "id","proveedor_id","provider_sku","batch_id","raw_payload",
-    "nombre","descripcion","categoria","subcategoria",
-    "productos_b2b_id","activo","last_seen_at",
+    "id",
+    "proveedor_id",
+    "provider_sku",
+    "batch_id",
+    "raw_payload",
+    "nombre",
+    "descripcion",
+    "categoria",
+    "subcategoria",
+    "productos_b2b_id",
+    "activo",
+    "last_seen_at",
   ],
   producto_proveedor_ofertas: [
-    "id","provider_raw_product_id","proveedor_id","variant_sku",
-    "color_code","color_nombre","talla","material","modelo",
-    "imagen_url","atributos","activo",
+    "id",
+    "provider_raw_product_id",
+    "proveedor_id",
+    "variant_sku",
+    "color_code",
+    "color_nombre",
+    "talla",
+    "material",
+    "modelo",
+    "imagen_url",
+    "atributos",
+    "activo",
   ],
   producto_precio_escalas: [
-    "id","oferta_id","proveedor_id","min_qty","max_qty",
-    "unit_cost","currency","source_field",
+    "id",
+    "oferta_id",
+    "proveedor_id",
+    "min_qty",
+    "max_qty",
+    "unit_cost",
+    "currency",
+    "source_field",
   ],
-  producto_proveedor_stock: [
-    "id","oferta_id","proveedor_id","cantidad","disponibilidad",
-  ],
+  producto_proveedor_stock: ["id", "oferta_id", "proveedor_id", "cantidad", "disponibilidad"],
 };
 
 function jsonResponse(status: number, body: Record<string, unknown>) {
@@ -101,7 +122,7 @@ function locateProductList(data: unknown): { list: unknown[]; topLevelKeys: stri
   if (data && typeof data === "object") {
     const obj = data as Record<string, unknown>;
     const keys = Object.keys(obj);
-    const candidates = ["products","productos","data","items","results","articulos"];
+    const candidates = ["products", "productos", "data", "items", "results", "articulos"];
     for (const k of candidates) {
       const arr = obj[k];
       if (Array.isArray(arr)) return { list: arr, topLevelKeys: keys };
@@ -118,11 +139,23 @@ function locateProductList(data: unknown): { list: unknown[]; topLevelKeys: stri
 
 function buildOfertaAtributos(p: Record<string, unknown>) {
   const keys = [
-    "composicion","capacidad","peso_unitario","caja_peso",
-    "medida_producto_alto","medida_producto_ancho","profundidad_articulo",
-    "alto_caja","ancho_caja","largo_caja","piezas",
-    "producto_promocion","producto_nuevo","precio_unico",
-    "metodos_impresion","area_impresion","keywords",
+    "composicion",
+    "capacidad",
+    "peso_unitario",
+    "caja_peso",
+    "medida_producto_alto",
+    "medida_producto_ancho",
+    "profundidad_articulo",
+    "alto_caja",
+    "ancho_caja",
+    "largo_caja",
+    "piezas",
+    "producto_promocion",
+    "producto_nuevo",
+    "precio_unico",
+    "metodos_impresion",
+    "area_impresion",
+    "keywords",
   ];
   const out: Record<string, unknown> = {};
   for (const k of keys) {
@@ -167,7 +200,8 @@ Deno.serve(async (req) => {
       return jsonResponse(500, {
         ok: false,
         stage,
-        error_message: "Faltan secrets requeridos (FORPROMOTIONAL_API_TOKEN, PROVIDERS_TEST_KEY o credenciales Supabase).",
+        error_message:
+          "Faltan secrets requeridos (FORPROMOTIONAL_API_TOKEN, PROVIDERS_TEST_KEY o credenciales Supabase).",
       });
     }
 
@@ -178,7 +212,7 @@ Deno.serve(async (req) => {
     }
 
     const rawMode = (url.searchParams.get("mode") ?? "dry_run").toLowerCase();
-    const allowedModes = new Set(["dry_run","incremental","full"]);
+    const allowedModes = new Set(["dry_run", "incremental", "full"]);
     const mode = allowedModes.has(rawMode) ? rawMode : "dry_run";
 
     const limitRaw = url.searchParams.get("limit");
@@ -215,10 +249,7 @@ Deno.serve(async (req) => {
     if (colsErr) {
       // Fallback: probar acceso real seleccionando columnas esperadas (limit 0).
       for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
-        const { error: probeErr } = await supabase
-          .from(table)
-          .select(columns.join(","))
-          .limit(0);
+        const { error: probeErr } = await supabase.from(table).select(columns.join(",")).limit(0);
         if (probeErr) {
           return jsonResponse(500, {
             ok: false,
@@ -237,14 +268,16 @@ Deno.serve(async (req) => {
         const have = present[table];
         if (!have) {
           return jsonResponse(500, {
-            ok: false, stage,
+            ok: false,
+            stage,
             error_message: `Tabla ausente: ${table}`,
           });
         }
         const missing = expected.filter((c) => !have.has(c));
         if (missing.length > 0) {
           return jsonResponse(500, {
-            ok: false, stage,
+            ok: false,
+            stage,
             error_message: `Columnas faltantes en ${table}: ${missing.join(",")}`,
           });
         }
@@ -260,7 +293,8 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (provErr || !prov?.id) {
       return jsonResponse(500, {
-        ok: false, stage,
+        ok: false,
+        stage,
         error_message: `Proveedor ${PROVIDER_CODE} no encontrado en tabla proveedores`,
       });
     }
@@ -278,7 +312,8 @@ Deno.serve(async (req) => {
     const apiText = await apiRes.text();
     if (!apiRes.ok) {
       return jsonResponse(apiRes.status, {
-        ok: false, stage,
+        ok: false,
+        stage,
         provider: PROVIDER_CODE,
         status: apiRes.status,
         error_message: `HTTP ${apiRes.status}`,
@@ -291,7 +326,8 @@ Deno.serve(async (req) => {
       parsed = JSON.parse(apiText);
     } catch {
       return jsonResponse(502, {
-        ok: false, stage,
+        ok: false,
+        stage,
         error_message: "Respuesta no-JSON del proveedor",
       });
     }
@@ -306,7 +342,7 @@ Deno.serve(async (req) => {
     for (const item of list) {
       if (item && typeof item === "object") priceBySource.set(item, pickPrice(item as Record<string, unknown>));
     }
-    const pricedList = list.filter(item => {
+    const pricedList = list.filter((item) => {
       const price = priceBySource.get(item);
       return price && !price.manual_review && price.unit_cost > 0;
     });
@@ -322,14 +358,19 @@ Deno.serve(async (req) => {
       const prices = variant.sourceItems.map((record) => {
         const price = pickPrice(record);
         return price && !price.manual_review && price.unit_cost > 0
-          ? JSON.stringify([price.unit_cost, price.source]) : null;
+          ? JSON.stringify([price.unit_cost, price.source])
+          : null;
       });
-      if (variant.invalidReason || variant.conflictFields.length
-          || prices.some((price) => price === null || price !== prices[0])) {
+      if (
+        variant.invalidReason ||
+        variant.conflictFields.length ||
+        prices.some((price) => price === null || price !== prices[0])
+      ) {
         conflicting.add(variant.variantKey);
       }
     }
-    let duplicateRecordsSkipped = 0, duplicateRecordsReview = 0;
+    let duplicateRecordsSkipped = 0,
+      duplicateRecordsReview = 0;
     const sourceDecisions = list.map((item) => {
       const price = priceBySource.get(item);
       if (!price) return "skip";
@@ -345,24 +386,28 @@ Deno.serve(async (req) => {
     const decisions = sourceDecisions.slice(offset, sliceEnd);
     duplicateRecordsSkipped = decisions.filter((d) => d === "duplicate").length;
     duplicateRecordsReview = decisions.filter((d) => d === "review").length;
-    const duplicateGroupsReview = new Set(sourceSlice
-      .filter((_, i) => decisions[i] === "review")
-      .map((item) => bySource.get(item)!.variantKey)).size;
-    const missingPriceSkipped = decisions.filter(d => d === "skip").length;
-    const priceRecordsReview = decisions.filter(d => d === "review_price").length;
+    const duplicateGroupsReview = new Set(
+      sourceSlice.filter((_, i) => decisions[i] === "review").map((item) => bySource.get(item)!.variantKey),
+    ).size;
+    const missingPriceSkipped = decisions.filter((d) => d === "skip").length;
+    const priceRecordsReview = decisions.filter((d) => d === "review_price").length;
     const slice = sourceSlice.filter((_, i) => decisions[i] === "keep");
     const nextOffset = offset + sourceSlice.length;
     const hasMore = nextOffset < itemsReceived;
     const nextUrlSuggested = hasMore
       ? `${url.pathname}?mode=${encodeURIComponent(url.searchParams.get("mode") ?? "dry_run")}&limit=${limit ?? slice.length}&offset=${nextOffset}&test_key=<PROVIDERS_TEST_KEY>`
       : null;
-    const firstKeys = slice.length > 0 && slice[0] && typeof slice[0] === "object"
-      ? Object.keys(slice[0] as Record<string, unknown>)
-      : [];
+    const firstKeys =
+      slice.length > 0 && slice[0] && typeof slice[0] === "object"
+        ? Object.keys(slice[0] as Record<string, unknown>)
+        : [];
 
     // Dry run: no escribe nada
     if (mode === "dry_run") {
-      let withPrice = 0, withStock = 0, withImage = 0, missingSku = 0;
+      let withPrice = 0,
+        withStock = 0,
+        withImage = 0,
+        missingSku = 0;
       const sampleCategoria = new Set<string>();
       for (const it of slice) {
         if (!it || typeof it !== "object") continue;
@@ -419,7 +464,8 @@ Deno.serve(async (req) => {
       .limit(1);
     if (running && running.length > 0) {
       return jsonResponse(409, {
-        ok: false, stage,
+        ok: false,
+        stage,
         error_message: "Otro batch en ejecución reciente. Reintenta en unos minutos.",
       });
     }
@@ -436,7 +482,8 @@ Deno.serve(async (req) => {
       .single();
     if (batchErr || !batch?.id) {
       return jsonResponse(500, {
-        ok: false, stage,
+        ok: false,
+        stage,
         error_message: `No se pudo crear batch: ${batchErr?.message ?? "desconocido"}`,
       });
     }
@@ -444,33 +491,43 @@ Deno.serve(async (req) => {
 
     // Upsert por ítem
     stage = "upsert";
-    let upserted = 0, failed = duplicateRecordsReview + priceRecordsReview;
+    let upserted = 0,
+      failed = duplicateRecordsReview + priceRecordsReview;
     const failedSkus: string[] = [];
 
     for (const it of slice) {
-      if (!it || typeof it !== "object") { failed++; continue; }
+      if (!it || typeof it !== "object") {
+        failed++;
+        continue;
+      }
       const p = it as Record<string, unknown>;
       const skuRaw = cleanText(p["id_articulo"]);
-      if (!skuRaw) { failed++; continue; }
+      if (!skuRaw) {
+        failed++;
+        continue;
+      }
       const sku = skuRaw.toUpperCase();
 
       try {
         // 1. raw_products upsert
         const { data: rawRow, error: rawErr } = await supabase
           .from("provider_raw_products")
-          .upsert({
-            proveedor_id,
-            provider_sku: sku,
-            batch_id: batchId,
-            raw_payload: p,
-            nombre: cleanText(p["nombre_artd"]),
-            descripcion: cleanText(p["descripcion"]),
-            categoria: cleanText(p["categoria"]),
-            subcategoria: cleanText(p["sub_categoria"]),
-            productos_b2b_id: null,
-            activo: true,
-            last_seen_at: new Date().toISOString(),
-          }, { onConflict: "proveedor_id,provider_sku" })
+          .upsert(
+            {
+              proveedor_id,
+              provider_sku: sku,
+              batch_id: batchId,
+              raw_payload: p,
+              nombre: cleanText(p["nombre_artd"]),
+              descripcion: cleanText(p["descripcion"]),
+              categoria: cleanText(p["categoria"]),
+              subcategoria: cleanText(p["sub_categoria"]),
+              productos_b2b_id: null,
+              activo: true,
+              last_seen_at: new Date().toISOString(),
+            },
+            { onConflict: "proveedor_id,provider_sku" },
+          )
           .select("id")
           .single();
         if (rawErr || !rawRow?.id) throw new Error(rawErr?.message ?? "raw upsert failed");
@@ -481,19 +538,22 @@ Deno.serve(async (req) => {
         const tallaNorm = normalizeKeyPart(p["talla"]);
         const { data: ofertaRow, error: ofertaErr } = await supabase
           .from("producto_proveedor_ofertas")
-          .upsert({
-            provider_raw_product_id: rawId,
-            proveedor_id,
-            variant_sku: variantSku,
-            color_code: "",
-            color_nombre: cleanText(p["color"]),
-            talla: tallaNorm,
-            material: cleanText(p["material"]),
-            modelo: cleanText(p["modelo"]),
-            imagen_url: pickFirstImage(p),
-            atributos: buildOfertaAtributos(p),
-            activo: true,
-          }, { onConflict: "provider_raw_product_id,variant_sku,color_code,talla" })
+          .upsert(
+            {
+              provider_raw_product_id: rawId,
+              proveedor_id,
+              variant_sku: variantSku,
+              color_code: "",
+              color_nombre: cleanText(p["color"]),
+              talla: tallaNorm,
+              material: cleanText(p["material"]),
+              modelo: cleanText(p["modelo"]),
+              imagen_url: pickFirstImage(p),
+              atributos: buildOfertaAtributos(p),
+              activo: true,
+            },
+            { onConflict: "provider_raw_product_id,variant_sku,color_code,talla" },
+          )
           .select("id")
           .single();
         if (ofertaErr || !ofertaRow?.id) throw new Error(ofertaErr?.message ?? "oferta upsert failed");
@@ -508,25 +568,23 @@ Deno.serve(async (req) => {
             .eq("oferta_id", ofertaId);
           if (tiersErr) throw new Error(`escalas read: ${tiersErr.message}`);
 
-          const hasUnexpected = (existingTiers ?? []).some((t: { min_qty: number; max_qty: number | null }) =>
-            t.min_qty !== 1 || t.max_qty !== null
+          const hasUnexpected = (existingTiers ?? []).some(
+            (t: { min_qty: number; max_qty: number | null }) => t.min_qty !== 1 || t.max_qty !== null,
           );
           if (hasUnexpected) {
             throw new Error("escalas pre-existentes con estructura distinta a 1-null; abortar por seguridad");
           }
 
           if (!existingTiers || existingTiers.length === 0) {
-            const { error: insErr } = await supabase
-              .from("producto_precio_escalas")
-              .insert({
-                oferta_id: ofertaId,
-                proveedor_id,
-                min_qty: 1,
-                max_qty: null,
-                unit_cost: priceInfo.unit_cost,
-                currency: "MXN",
-                source_field: priceInfo.source,
-              });
+            const { error: insErr } = await supabase.from("producto_precio_escalas").insert({
+              oferta_id: ofertaId,
+              proveedor_id,
+              min_qty: 1,
+              max_qty: null,
+              unit_cost: priceInfo.unit_cost,
+              currency: "MXN",
+              source_field: priceInfo.source,
+            });
             if (insErr) throw new Error(`escalas insert: ${insErr.message}`);
           } else {
             const { error: updErr } = await supabase
@@ -544,15 +602,16 @@ Deno.serve(async (req) => {
         // 4. stock
         const invNum = toNum(p["inventario"]);
         const qty = invNum !== null && invNum >= 0 ? Math.floor(invNum) : 0;
-        const { error: stockErr } = await supabase
-          .from("producto_proveedor_stock")
-          .upsert({
+        const { error: stockErr } = await supabase.from("producto_proveedor_stock").upsert(
+          {
             oferta_id: ofertaId,
             proveedor_id,
             cantidad: qty,
             disponibilidad: stockBucket(qty),
             updated_at: new Date().toISOString(),
-          }, { onConflict: "oferta_id" });
+          },
+          { onConflict: "oferta_id" },
+        );
         if (stockErr) throw new Error(`stock upsert: ${stockErr.message}`);
 
         upserted++;
@@ -568,9 +627,7 @@ Deno.serve(async (req) => {
 
     // Cerrar batch
     stage = "batch_close";
-    const finalStatus =
-      failed === 0 ? "ok" :
-      upserted > 0 ? "partial" : "error";
+    const finalStatus = failed === 0 ? "ok" : upserted > 0 ? "partial" : "error";
 
     await supabase
       .from("provider_import_batches")
@@ -584,10 +641,7 @@ Deno.serve(async (req) => {
       .eq("id", batchId);
 
     if (finalStatus !== "error" && duplicateRecordsReview === 0 && priceRecordsReview === 0) {
-      await supabase
-        .from("proveedores")
-        .update({ last_sync_at: new Date().toISOString() })
-        .eq("id", proveedor_id);
+      await supabase.from("proveedores").update({ last_sync_at: new Date().toISOString() }).eq("id", proveedor_id);
     }
 
     return jsonResponse(200, {

@@ -8,5 +8,5 @@ CREATE TABLE public.cdo_refresh_checkpoints (
 );
 
 ALTER TABLE public.cdo_refresh_checkpoints ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.cdo_refresh_checkpoints FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.cdo_refresh_checkpoints FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.cdo_refresh_checkpoints TO service_role;

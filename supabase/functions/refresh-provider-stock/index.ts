@@ -188,6 +188,40 @@ Deno.serve(async (req) => {
       return jsonResponse(401, { ok: false, stage, error_message: "credencial inválida (test_key o cron_key)" });
     }
 
+    // Read-only checkpoint probe. The sentinel is invalid in older versions,
+    // so an older deployment rejects it before any synchronization can start.
+    if (url.searchParams.get("provider") === "__checkpoint_readiness_v1") {
+      if (req.method !== "POST" || !providedHeaderCron || !okCron) {
+        return jsonResponse(401, { ok: false, mode: "checkpoint_readiness", writes: 0, provider_calls: 0 });
+      }
+      if (url.searchParams.get("mode") !== "dry_run") {
+        return jsonResponse(400, { ok: false, mode: "checkpoint_readiness", writes: 0, provider_calls: 0 });
+      }
+      try {
+        const probe = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
+        const { error } = await probe
+          .from("cdo_refresh_checkpoints")
+          .select("provider,revision,ciphertext", { head: true })
+          .eq("provider", "cdo_mx")
+          .limit(1);
+        return jsonResponse(error ? 503 : 200, {
+          ok: !error,
+          mode: "checkpoint_readiness",
+          checkpoint_readable: !error,
+          writes: 0,
+          provider_calls: 0,
+        });
+      } catch {
+        return jsonResponse(503, {
+          ok: false,
+          mode: "checkpoint_readiness",
+          checkpoint_readable: false,
+          writes: 0,
+          provider_calls: 0,
+        });
+      }
+    }
+
     stage = "params";
     const rawMode = (url.searchParams.get("mode") ?? "dry_run").toLowerCase();
     const mode: Mode = rawMode === "full" ? "full" : "dry_run";

@@ -19,6 +19,10 @@ import {
   STOCK_REFRESH_LOCK_TTL_SECONDS,
   type Provider,
 } from "../_shared/refresh-provider-stock-runtime.ts";
+import {
+  acceptCdoScan, createCdoProgressStore, isCdoScanWaiting, restartRejectedCdoScan, nextCdoProgress, validateCdoApplyResponse,
+  type CdoCursor, type CdoProgress, type CdoStored,
+} from "../_shared/cdo-refresh-progress.ts";
 import { runMaterializationOnlyDryRun } from "./materialization-only.ts";
 
 const corsHeaders = {
@@ -52,6 +56,10 @@ interface CursorRow {
 }
 
 type SupabaseClient = SupabaseClientGeneric<any, any, any>;
+
+function cdoCursor(c: CursorRow): CdoCursor {
+  return { page: c.next_page, offer: c.next_offer_offset ?? 0, cycle: c.cycle_count };
+}
 
 type AffectedScope = {
   offerIds: string[];
@@ -117,7 +125,7 @@ async function resolveAffectedScope(
     .eq("batch_id", batchId);
   if (rawError) throw new Error(`affected raw read: ${rawError.message}`);
 
-  const rawIds = [...new Set((rawRows ?? []).map((row) => row.id as string).filter(Boolean))];
+  const rawIds = [...new Set<string>((rawRows ?? []).map((row: { id: string }) => row.id).filter(Boolean))];
   if (rawIds.length === 0) return { offerIds: [], productIds: [] };
 
   const { data: offerRows, error: offerError } = await supabase
@@ -126,7 +134,7 @@ async function resolveAffectedScope(
     .in("provider_raw_product_id", rawIds);
   if (offerError) throw new Error(`affected offers read: ${offerError.message}`);
 
-  const offerIds = [...new Set((offerRows ?? []).map((row) => row.id as string).filter(Boolean))];
+  const offerIds = [...new Set<string>((offerRows ?? []).map((row: { id: string }) => row.id).filter(Boolean))];
   if (offerIds.length === 0) return { offerIds: [], productIds: [] };
 
   const { data: mapRows, error: mapError } = await supabase
@@ -137,7 +145,7 @@ async function resolveAffectedScope(
 
   return {
     offerIds,
-    productIds: [...new Set((mapRows ?? []).map((row) => row.producto_b2b_id as string).filter(Boolean))],
+    productIds: [...new Set<string>((mapRows ?? []).map((row: { producto_b2b_id: string }) => row.producto_b2b_id).filter(Boolean))],
   };
 }
 
@@ -225,6 +233,12 @@ Deno.serve(async (req) => {
         writes: 0,
         provider_calls: 0,
       });
+    }
+
+    if (mode === "full" && providers.includes("cdo_mx")
+      && (pageOverride !== null || offerOffsetOverride !== null)) {
+      return jsonResponse(400, { ok: false, stage: "params", writes: 0, provider_calls: 0,
+        error_message: "CDO full usa exclusivamente el cursor validado." });
     }
 
     const materializationDecision = decideMaterializationRequest({
@@ -413,8 +427,20 @@ Deno.serve(async (req) => {
       recomputed_products: number; failed_products: number;
     }> = {};
     let batchesExecuted = 0;
+    let cdoStore: Awaited<ReturnType<typeof createCdoProgressStore>> | null = null;
+    let cdoStored: CdoStored | null = null;
+    let cdoProgress: CdoProgress | null = null;
+    let cdoPending = false;
+    let cdoApplyOk = false;
 
-    for (const provider of providers) {
+    // Rotate full runs across providers so a multi-tick CDO scan cannot monopolize the budget.
+    const workProviders = mode === "full" && providerParam === "all"
+      ? [...providers].sort((a, b) => {
+        const time = (p: Provider) => Date.parse(cursorsMap[p].last_run_at ?? "") || 0;
+        return time(a) - time(b);
+      })
+      : providers;
+    for (const provider of workProviders) {
       summary[provider] = {
         batches: 0,
         items_seen: 0,
@@ -427,8 +453,65 @@ Deno.serve(async (req) => {
         failed_products: 0,
       };
       const cur = cursorsMap[provider];
+      if (provider === "cdo_mx" && mode === "full") {
+        try {
+          cdoStore = await createCdoProgressStore(supabase, SERVICE_ROLE);
+          cdoStored = await cdoStore.load(cdoCursor(cur));
+          cdoProgress = cdoStored.progress;
+        } catch {
+          summary[provider].last_status = "failed";
+          errors.push({ provider, batch: 0, message: "CDO checkpoint no disponible o requiere reconciliación." });
+          continue;
+        }
+      }
 
       for (let b = 1; b <= maxBatches && batchesExecuted < maxBatches; b++) {
+        // The preflight advances at most one page per tick and never writes provider data.
+        if (provider === "cdo_mx" && mode === "full" && cdoStore && cdoStored && cdoProgress?.phase === "scan") {
+          batchesExecuted++;
+          summary[provider].batches++;
+          const scanPage = cdoProgress.scanPage;
+          if (isCdoScanWaiting(cdoProgress)) {
+            summary[provider].last_status = "preflight_wait";
+            errors.push({ provider, batch: b, message: "CDO espera un nuevo escaneo desde " + new Date(cdoProgress.retryAfter!).toISOString() });
+            break;
+          }
+          try {
+            const healthy = heldLockToken && (await Promise.all(heldLockScopes.map(
+              scope => renewLock(supabase, scope, heldLockToken as string)))).every(Boolean);
+            if (!healthy) throw new Error("lock");
+            const qs = new URLSearchParams({ mode: "preflight", env: "mx", limit: "100",
+              page: String(scanPage), test_key: TEST_KEY });
+            const res = await fetch(`${functionsBase}/sync-cdo-products?${qs}`, {
+              method: "POST", headers: invokeHeaders, body: JSON.stringify({ checkpoint: cdoProgress.checkpoint }),
+            });
+            if (!res.ok) throw new Error("preflight HTTP");
+            const body = await res.json() as Record<string, unknown>;
+            const rejected = body.complete === true && body.can_apply === false;
+            const recovery = rejected ? restartRejectedCdoScan(cdoProgress, body) : null;
+            const next = recovery ? recovery.progress : acceptCdoScan(cdoProgress, body);
+            const { error } = await supabase.from("stock_refresh_run_items").insert({
+              run_id: runId, provider, batch_number: b, page_used: scanPage,
+              offset_used: null, offer_offset_used: null, status: recovery ? "failed" : "success", items_seen: 0, stock_updated: 0,
+              response: recovery ? recovery.evidence : { mode: "preflight", page: scanPage, complete: body.complete,
+                can_apply: body.can_apply, review_groups: body.review_groups, total_pages: body.total_pages },
+              error: recovery ? "CDO requiere revisar el resultado previo al nuevo escaneo." : null,
+            });
+            if (error) throw new Error("preflight evidence");
+            cdoStored = await cdoStore.save(cdoStored, next);
+            cdoProgress = next;
+            if (recovery) {
+              summary[provider].last_status = "preflight_wait";
+              errors.push({ provider, batch: b, message: "CDO requiere revisión. Nuevo escaneo desde " + new Date(next.retryAfter!).toISOString() });
+            } else {
+              summary[provider].last_status = next.phase === "apply" ? "preflight_complete" : "preflight_in_progress";
+            }
+          } catch {
+            summary[provider].last_status = "failed";
+            errors.push({ provider, batch: b, message: "CDO preflight falló o requiere revisión; no se aplicaron datos en este paso." });
+          }
+          break;
+        }
         let endpoint = "";
         let pageUsed: number | null = null;
         let offsetUsed: number | null = null;
@@ -446,7 +529,7 @@ Deno.serve(async (req) => {
             ? offerOffsetParam
             : 0;
           const qs = new URLSearchParams({
-            mode, env: "mx", limit: String(limit), page: String(pageUsed),
+            mode, env: "mx", limit: String(mode === "full" ? 100 : limit), page: String(pageUsed),
             offer_limit: "500", offer_offset: String(offerOffsetUsed), test_key: TEST_KEY,
           });
           endpoint = `${functionsBase}/sync-cdo-products?${qs.toString()}`;
@@ -479,6 +562,8 @@ Deno.serve(async (req) => {
         let itemErr: string | null = null;
         let httpStatus = 0;
 
+        if (provider === "cdo_mx" && mode === "full") cdoApplyOk = false;
+
         const locksHealthy = !heldLockToken || await Promise.all(
           heldLockScopes.map((scope) => renewLock(supabase, scope, heldLockToken as string)),
         ).then((results) => results.every(Boolean));
@@ -489,7 +574,20 @@ Deno.serve(async (req) => {
           respJson = { ok: false, error_message: itemErr };
         } else {
           try {
-            const res = await fetch(endpoint, { method: "GET", headers: invokeHeaders });
+            let request: RequestInit = { method: "GET", headers: invokeHeaders };
+            if (provider === "cdo_mx" && mode === "full") {
+              if (!cdoStore || !cdoStored || cdoProgress?.phase !== "apply" || !cdoProgress.snapshot) {
+                throw new Error("CDO snapshot unavailable");
+              }
+              if (!cdoPending) {
+                // A crash or uncertain provider write must never silently retry.
+                cdoStored = await cdoStore.save(cdoStored, { ...cdoProgress, pending: true });
+                cdoPending = true;
+              }
+              request = { method: "POST", headers: invokeHeaders,
+                body: JSON.stringify({ snapshot: cdoProgress.snapshot }) };
+            }
+            const res = await fetch(endpoint, request);
             httpStatus = res.status;
             const text = await res.text();
             try { respJson = JSON.parse(text) as Record<string, unknown>; }
@@ -527,6 +625,17 @@ Deno.serve(async (req) => {
           if (!assessment.ok) {
             itemStatus = "failed";
             itemErr = assessment.reason;
+          }
+        }
+
+        if (itemStatus === "success" && provider === "cdo_mx" && mode === "full") {
+          try {
+            if (!cdoProgress) throw new Error("missing progress");
+            validateCdoApplyResponse(respJson, { page: pageUsed as number, offer: offerOffsetUsed as number,
+              cycle: cdoProgress.cursor.cycle });
+          } catch {
+            itemStatus = "failed";
+            itemErr = "CDO respuesta de escritura inválida; reconciliar antes de reintentar.";
           }
         }
 
@@ -655,6 +764,10 @@ Deno.serve(async (req) => {
           break;
         }
         Object.assign(cur, cursorAdvance.cursor);
+        if (provider === "cdo_mx" && mode === "full" && cdoProgress) {
+          cdoProgress = nextCdoProgress(cdoProgress, cdoCursor(cur), cursorAdvance.completed);
+          cdoApplyOk = true;
+        }
         if (cursorAdvance.completed) {
           summary[provider].cycles_completed++;
           break;
@@ -694,7 +807,7 @@ Deno.serve(async (req) => {
         ok: false,
         stage,
         error_message: `run finalization: ${preCursorRunUpdate.error.message}`,
-        writes: 0,
+        write_outcome: mode === "full" && batchesExecuted > 0 ? "unknown" : "none",
         provider_calls: batchesExecuted,
         cursor_writes: 0,
       });
@@ -725,6 +838,13 @@ Deno.serve(async (req) => {
           batch: 0,
           message: `cursor upsert: ${cursorUpsertError.message}`,
         });
+      } else if (cdoPending && cdoApplyOk && cdoStore && cdoStored && cdoProgress) {
+        try {
+          cdoStored = await cdoStore.save(cdoStored, { ...cdoProgress, pending: false });
+        } catch {
+          errors.push({ provider: "cdo_mx", batch: 0,
+            message: "CDO cursor guardado sin confirmar checkpoint; requiere reconciliación." });
+        }
       }
     }
 
@@ -770,7 +890,7 @@ Deno.serve(async (req) => {
       summary,
       note: mode === "dry_run"
         ? "dry_run: materialize_product_ids usa la ruta materialization-only zero-write; sin IDs se conserva el flujo de refresh existente."
-        : "full: cursores actualizados; los productos afectados se materializaron desde producto_b2b_oferta_map.",
+        : "full: CDO valida el catálogo antes de escribir; la aplicación incierta requiere reconciliación.",
     });
   } catch (e) {
     if (activeSupabase) {

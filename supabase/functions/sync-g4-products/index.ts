@@ -7,6 +7,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { planG4PriceScales, type G4ScaleConflict } from "../_shared/g4-price-scales.ts";
+import { planProviderDuplicates } from "../_shared/provider-duplicate-plan.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -490,12 +491,34 @@ Deno.serve(async (req) => {
     const allProducts = parseG4Xml(soap.decoded);
     const total_received = allProducts.length;
     const block = allProducts.slice(offset, offset + limit);
+    // G4 returns the complete catalog. Check identities and complete ladders
+    // before pagination; retain the original offsets for pilot guards.
+    const duplicatePlan = planProviderDuplicates(allProducts, (product) => {
+      if (!product.codigo_producto) return { key: null, identity: null, cost: null };
+      const identity = JSON.stringify([product.codigo_producto, product.codigo_color]);
+      const ladder = planG4PriceScales(product.escalas);
+      if (ladder.status !== "ready") return { key: null, identity: null, cost: null };
+      const cost = ladder.status === "ready"
+        ? JSON.stringify([...ladder.tiers].sort((a, b) => a.min_qty - b.min_qty))
+        : null;
+      return { key: identity, identity, cost };
+    });
+    const blockDecisions = duplicatePlan.slice(offset, offset + limit);
+    const duplicateRecordsSkipped = blockDecisions.filter((d) => d.state === "duplicate").length;
+    const duplicateRecordsReview = blockDecisions.filter((d) => d.state === "review").length;
 
+    if (pilotScope && duplicateRecordsReview > 0) {
+      return jsonResponse(409, { ok: false, mode, error: "Identidad o costo duplicado en conflicto" });
+    }
     if (pilotScope) {
       const p = block[0];
       if (block.length !== 1 || !p || p.codigo_producto !== pilotScope.sku ||
         p.codigo_color !== pilotScope.color) {
         return jsonResponse(409, { ok: false, mode, error: "La identidad de G4 no coincide con el piloto" });
+      }
+
+      if (planG4PriceScales(p.escalas).status !== "ready") {
+        return jsonResponse(409, { ok: false, mode, error: "El piloto requiere una escala válida" });
       }
 
       // Refuse to create a new record or clear a populated raw link.
@@ -560,6 +583,8 @@ Deno.serve(async (req) => {
         offset_applied: offset,
         limit_applied: limit,
         items_in_block: block.length,
+        duplicate_records_skipped: duplicateRecordsSkipped,
+        duplicate_records_review: duplicateRecordsReview,
         coverage,
         sample,
         next_offset,
@@ -596,7 +621,7 @@ Deno.serve(async (req) => {
     const batch_id = batch.id as string;
 
     let items_upserted = 0;
-    let items_failed = 0;
+    let items_failed = duplicateRecordsReview;
     let stock_attempted = 0;
     let stock_found = 0;
     let stock_updated = 0;
@@ -604,6 +629,7 @@ Deno.serve(async (req) => {
     const failed_sample: Array<{ codigo_producto: string; error: string }> = [];
     const stock_failed_sample: Array<{ codigo_producto: string; codigo_color: string; error: string }> = [];
     let escalas_manual_review = 0;
+    let missingPriceSkipped = 0;
     const escalas_manual_review_sample: Array<{
       provider_raw_product_id: string | null;
       codigo_producto: string;
@@ -614,7 +640,27 @@ Deno.serve(async (req) => {
     }> = [];
 
     try {
-      for (const p of block) {
+      for (const [index, p] of block.entries()) {
+        const decision = blockDecisions[index];
+        // An explicitly scoped pilot may process its one matching record even
+        // if an identical occurrence appears earlier in the source.
+        if (decision.state === "review" || (decision.state === "duplicate" && mode !== "pilot")) continue;
+        const scalePlan = planG4PriceScales(p.escalas);
+        if (scalePlan.status === "review") {
+          if (scalePlan.reason === "empty_scales") {
+            missingPriceSkipped++;
+          } else {
+            items_failed++;
+            escalas_manual_review++;
+            if (escalas_manual_review_sample.length < 20) {
+              escalas_manual_review_sample.push({
+                provider_raw_product_id: null, codigo_producto: p.codigo_producto, modelo: p.model,
+                reason: scalePlan.reason, invalid_count: scalePlan.invalid_count, conflicts: scalePlan.conflicts,
+              });
+            }
+          }
+          continue; // Do not create or update an unpriced offer.
+        }
         try {
           // 3.1 upsert provider_raw_products
           const rawPayload = {
@@ -702,46 +748,13 @@ Deno.serve(async (req) => {
           }
           const oferta_id = ofertaRow.id as string;
 
-          // 3.3 Validate the entire ladder before deleting stored prices.
-          const scalePlan = planG4PriceScales(p.escalas);
-          if (scalePlan.status === "review") {
-            // Preserve the existing ladder when the source is incomplete or
-            // contains contradictory prices.
-            escalas_manual_review++;
-            if (escalas_manual_review_sample.length < 20) {
-              escalas_manual_review_sample.push({
-                provider_raw_product_id,
-                codigo_producto: p.codigo_producto,
-                modelo: p.model,
-                reason: scalePlan.reason,
-                invalid_count: scalePlan.invalid_count,
-                conflicts: scalePlan.conflicts,
-              });
-            }
-            console.log("g4_escalas_manual_review", {
-              provider_raw_product_id,
-              codigo_producto: p.codigo_producto,
-              modelo: p.model,
-              reason: scalePlan.reason,
-              invalid_count: scalePlan.invalid_count,
-              conflicts: scalePlan.conflicts,
-            });
-          } else {
-            // PostgREST executes the RPC in one database transaction. An insert
-            // failure rolls back the delete and preserves the previous ladder.
-            const { data: insertedCount, error: scaleErr } = await supabase.rpc(
-              "replace_g4_product_price_scales_v1",
-              {
-                p_oferta_id: oferta_id,
-                p_proveedor_id: proveedor_id,
-                p_escalas: scalePlan.tiers,
-              },
-            );
-            if (scaleErr) throw new Error(`escalas RPC: ${scaleErr.message}`);
-            if (insertedCount !== scalePlan.tiers.length) {
-              throw new Error("escalas RPC: cantidad devuelta inesperada");
-            }
-          }
+          // The complete ladder was validated before any product write.
+          const { data: insertedCount, error: scaleErr } = await supabase.rpc(
+            "replace_g4_product_price_scales_v1",
+            { p_oferta_id: oferta_id, p_proveedor_id: proveedor_id, p_escalas: scalePlan.tiers },
+          );
+          if (scaleErr) throw new Error(`escalas RPC: ${scaleErr.message}`);
+          if (insertedCount !== scalePlan.tiers.length) throw new Error("escalas RPC: cantidad devuelta inesperada");
 
           // 3.4 stock (opcional)
           if (syncStock) {
@@ -828,14 +841,14 @@ Deno.serve(async (req) => {
         .from("provider_import_batches")
         .update({
           finished_at: new Date().toISOString(),
-          status: mode === "pilot" && items_failed > 0 ? "error" : "ok",
+          status: items_failed > 0 ? (items_upserted > 0 ? "partial" : "error") : "ok",
           items_upserted,
           items_failed,
         })
         .eq("id", batch_id);
 
       // A one-item pilot does not constitute a full provider sync.
-      if (mode !== "pilot") {
+      if (mode !== "pilot" && items_failed === 0) {
         await supabase
           .from("proveedores")
           .update({ last_sync_at: new Date().toISOString() })
@@ -867,7 +880,7 @@ Deno.serve(async (req) => {
       ? null
       : offset + block.length < total_received ? offset + block.length : null;
     return jsonResponse(mode === "pilot" && items_failed > 0 ? 500 : 200, {
-      ok: mode !== "pilot" || items_failed === 0,
+      ok: items_failed === 0 && duplicateRecordsReview === 0,
       mode,
       provider: PROVIDER_CODE,
       batch_id,
@@ -877,6 +890,8 @@ Deno.serve(async (req) => {
       items_processed: block.length,
       items_upserted,
       items_failed,
+      duplicate_records_skipped: mode === "pilot" ? 0 : duplicateRecordsSkipped,
+      duplicate_records_review: duplicateRecordsReview,
       stock_attempted,
       stock_found,
       stock_updated,
@@ -884,6 +899,7 @@ Deno.serve(async (req) => {
       stock_failed_sample,
       failed_sample,
       escalas_manual_review,
+      missing_price_skipped: missingPriceSkipped,
       escalas_manual_review_sample,
       coverage,
       next_offset,

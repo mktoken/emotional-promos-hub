@@ -1,10 +1,13 @@
-// Edge Function: refresh-provider-stock
+// Edge Function: refresh-provider-stock | Despliegue coordinado 2026-12-30
 // Refresh incremental de stock/precios/raw llamando en lotes a las sync functions existentes.
 // NUNCA llama a promote-provider-products-to-catalog.
 // En full persiste stock_refresh_* y materializa el estado de catálogo.
 // En materialization-only dry_run solo lee datos ya persistidos y no escribe.
 
-import { createClient, type SupabaseClient as SupabaseClientGeneric } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  createClient,
+  type SupabaseClient as SupabaseClientGeneric,
+} from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { recomputeProductStockStatus } from "../_shared/catalog-stock-status.ts";
 import { decideMaterializationRequest } from "../_shared/refresh-provider-stock-contract.ts";
 import {
@@ -20,8 +23,15 @@ import {
   type Provider,
 } from "../_shared/refresh-provider-stock-runtime.ts";
 import {
-  acceptCdoScan, createCdoProgressStore, isCdoScanWaiting, restartRejectedCdoScan, nextCdoProgress, validateCdoApplyResponse,
-  type CdoCursor, type CdoProgress, type CdoStored,
+  acceptCdoScan,
+  createCdoProgressStore,
+  isCdoScanWaiting,
+  restartRejectedCdoScan,
+  nextCdoProgress,
+  validateCdoApplyResponse,
+  type CdoCursor,
+  type CdoProgress,
+  type CdoStored,
 } from "../_shared/cdo-refresh-progress.ts";
 import { runMaterializationOnlyDryRun } from "./materialization-only.ts";
 
@@ -81,11 +91,7 @@ async function acquireLock(
   return !error && data === true;
 }
 
-async function renewLock(
-  supabase: SupabaseClient,
-  scope: string,
-  lockToken: string,
-): Promise<boolean> {
+async function renewLock(supabase: SupabaseClient, scope: string, lockToken: string): Promise<boolean> {
   const { data, error } = await supabase.rpc("renew_stock_refresh_lock", {
     p_scope: scope,
     p_lock_token: lockToken,
@@ -94,11 +100,7 @@ async function renewLock(
   return !error && data === true;
 }
 
-async function releaseLock(
-  supabase: SupabaseClient,
-  scope: string,
-  lockToken: string,
-): Promise<boolean> {
+async function releaseLock(supabase: SupabaseClient, scope: string, lockToken: string): Promise<boolean> {
   const { data, error } = await supabase.rpc("release_stock_refresh_lock", {
     p_scope: scope,
     p_lock_token: lockToken,
@@ -106,19 +108,12 @@ async function releaseLock(
   return !error && data === true;
 }
 
-async function releaseLocks(
-  supabase: SupabaseClient,
-  scopes: string[],
-  lockToken: string | null,
-): Promise<void> {
+async function releaseLocks(supabase: SupabaseClient, scopes: string[], lockToken: string | null): Promise<void> {
   if (!lockToken) return;
   await Promise.all(scopes.map((scope) => releaseLock(supabase, scope, lockToken)));
 }
 
-async function resolveAffectedScope(
-  supabase: SupabaseClient,
-  batchId: string,
-): Promise<AffectedScope> {
+async function resolveAffectedScope(supabase: SupabaseClient, batchId: string): Promise<AffectedScope> {
   const { data: rawRows, error: rawError } = await supabase
     .from("provider_raw_products")
     .select("id")
@@ -145,7 +140,11 @@ async function resolveAffectedScope(
 
   return {
     offerIds,
-    productIds: [...new Set<string>((mapRows ?? []).map((row: { producto_b2b_id: string }) => row.producto_b2b_id).filter(Boolean))],
+    productIds: [
+      ...new Set<string>(
+        (mapRows ?? []).map((row: { producto_b2b_id: string }) => row.producto_b2b_id).filter(Boolean),
+      ),
+    ],
   };
 }
 
@@ -171,7 +170,8 @@ Deno.serve(async (req) => {
     const CRON_KEY = Deno.env.get("STOCK_REFRESH_CRON_KEY") ?? "";
     if (!SUPABASE_URL || !SERVICE_ROLE || !ANON_KEY || !TEST_KEY) {
       return jsonResponse(500, {
-        ok: false, stage,
+        ok: false,
+        stage,
         error_message: "Faltan secrets requeridos (SUPABASE_URL/SERVICE_ROLE/ANON_KEY/PROVIDERS_TEST_KEY).",
       });
     }
@@ -182,11 +182,8 @@ Deno.serve(async (req) => {
     const providedHeaderCron = req.headers.get("x-stock-refresh-key") ?? "";
     const providedQueryCron = url.searchParams.get("cron_key") ?? "";
     const okTest = !!providedTest && providedTest === TEST_KEY;
-    const okCron = !!CRON_KEY && (
-      providedHeaderCron.length > 0
-        ? providedHeaderCron === CRON_KEY
-        : providedQueryCron === CRON_KEY
-    );
+    const okCron =
+      !!CRON_KEY && (providedHeaderCron.length > 0 ? providedHeaderCron === CRON_KEY : providedQueryCron === CRON_KEY);
     if (!okTest && !okCron) {
       return jsonResponse(401, { ok: false, stage, error_message: "credencial inválida (test_key o cron_key)" });
     }
@@ -211,14 +208,17 @@ Deno.serve(async (req) => {
     const pageOverride = url.searchParams.get("page");
     const offerOffsetOverride = url.searchParams.get("offer_offset");
     const resetCursor = (url.searchParams.get("reset_cursor") ?? "false").toLowerCase() === "true";
-    const materializeProductIds = [...new Set(
-      (url.searchParams.get("materialize_product_ids") ?? "")
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean),
-    )];
+    const materializeProductIds = [
+      ...new Set(
+        (url.searchParams.get("materialize_product_ids") ?? "")
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ];
     const materializationOnly = (url.searchParams.get("materialization_only") ?? "false").toLowerCase() === "true";
-    const confirmMaterializationWrite = (url.searchParams.get("confirm_materialization_write") ?? "false").toLowerCase() === "true";
+    const confirmMaterializationWrite =
+      (url.searchParams.get("confirm_materialization_write") ?? "false").toLowerCase() === "true";
 
     const supabase = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
     activeSupabase = supabase;
@@ -235,10 +235,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (mode === "full" && providers.includes("cdo_mx")
-      && (pageOverride !== null || offerOffsetOverride !== null)) {
-      return jsonResponse(400, { ok: false, stage: "params", writes: 0, provider_calls: 0,
-        error_message: "CDO full usa exclusivamente el cursor validado." });
+    if (mode === "full" && providers.includes("cdo_mx") && (pageOverride !== null || offerOffsetOverride !== null)) {
+      return jsonResponse(400, {
+        ok: false,
+        stage: "params",
+        writes: 0,
+        provider_calls: 0,
+        error_message: "CDO full usa exclusivamente el cursor validado.",
+      });
     }
 
     const materializationDecision = decideMaterializationRequest({
@@ -266,9 +270,8 @@ Deno.serve(async (req) => {
       mapping_writes: 0,
       products: [],
       errors: [],
-      error: materializationDecision.kind === "reject"
-        ? materializationDecision.reason
-        : "invalid_materialization_request",
+      error:
+        materializationDecision.kind === "reject" ? materializationDecision.reason : "invalid_materialization_request",
     };
 
     if (materializationDecision.kind === "reject") {
@@ -291,9 +294,7 @@ Deno.serve(async (req) => {
         materializeProductIds,
         { dryRun: false },
       );
-      const affectedOfferIds = new Set(
-        recompute.products.flatMap((product) => product.affected_offer_ids),
-      );
+      const affectedOfferIds = new Set(recompute.products.flatMap((product) => product.affected_offer_ids));
 
       return jsonResponse(200, {
         ok: recompute.failed_product_ids.length === 0,
@@ -361,9 +362,7 @@ Deno.serve(async (req) => {
     const cursorsBefore = JSON.parse(JSON.stringify(cursorsMap));
 
     const requestedRunId = crypto.randomUUID();
-    const lockScopes = mode === "full"
-      ? (providerParam === "all" ? [...ALL_PROVIDERS] : [providerParam])
-      : [];
+    const lockScopes = mode === "full" ? (providerParam === "all" ? [...ALL_PROVIDERS] : [providerParam]) : [];
     const lockToken = mode === "full" ? crypto.randomUUID() : null;
 
     if (lockToken) {
@@ -394,8 +393,11 @@ Deno.serve(async (req) => {
         mode,
         status: "running",
         params: {
-          limit, max_batches: maxBatches, provider: providerLabel,
-          offset_override: offsetOverride, page_override: pageOverride,
+          limit,
+          max_batches: maxBatches,
+          provider: providerLabel,
+          offset_override: offsetOverride,
+          page_override: pageOverride,
           reset_cursor: resetCursor,
         },
         started_at: startedAt,
@@ -420,12 +422,20 @@ Deno.serve(async (req) => {
     } as Record<string, string>;
 
     const errors: Array<{ provider: string; batch: number; message: string }> = [];
-    const summary: Record<string, {
-      batches: number; items_seen: number; stock_updated: number;
-      cycles_completed: number; last_status: string | null;
-      affected_offers: number; affected_products: number;
-      recomputed_products: number; failed_products: number;
-    }> = {};
+    const summary: Record<
+      string,
+      {
+        batches: number;
+        items_seen: number;
+        stock_updated: number;
+        cycles_completed: number;
+        last_status: string | null;
+        affected_offers: number;
+        affected_products: number;
+        recomputed_products: number;
+        failed_products: number;
+      }
+    > = {};
     let batchesExecuted = 0;
     let cdoStore: Awaited<ReturnType<typeof createCdoProgressStore>> | null = null;
     let cdoStored: CdoStored | null = null;
@@ -434,12 +444,13 @@ Deno.serve(async (req) => {
     let cdoApplyOk = false;
 
     // Rotate full runs across providers so a multi-tick CDO scan cannot monopolize the budget.
-    const workProviders = mode === "full" && providerParam === "all"
-      ? [...providers].sort((a, b) => {
-        const time = (p: Provider) => Date.parse(cursorsMap[p].last_run_at ?? "") || 0;
-        return time(a) - time(b);
-      })
-      : providers;
+    const workProviders =
+      mode === "full" && providerParam === "all"
+        ? [...providers].sort((a, b) => {
+            const time = (p: Provider) => Date.parse(cursorsMap[p].last_run_at ?? "") || 0;
+            return time(a) - time(b);
+          })
+        : providers;
     for (const provider of workProviders) {
       summary[provider] = {
         batches: 0,
@@ -473,28 +484,57 @@ Deno.serve(async (req) => {
           const scanPage = cdoProgress.scanPage;
           if (isCdoScanWaiting(cdoProgress)) {
             summary[provider].last_status = "preflight_wait";
-            errors.push({ provider, batch: b, message: "CDO espera un nuevo escaneo desde " + new Date(cdoProgress.retryAfter!).toISOString() });
+            errors.push({
+              provider,
+              batch: b,
+              message: "CDO espera un nuevo escaneo desde " + new Date(cdoProgress.retryAfter!).toISOString(),
+            });
             break;
           }
           try {
-            const healthy = heldLockToken && (await Promise.all(heldLockScopes.map(
-              scope => renewLock(supabase, scope, heldLockToken as string)))).every(Boolean);
+            const healthy =
+              heldLockToken &&
+              (
+                await Promise.all(heldLockScopes.map((scope) => renewLock(supabase, scope, heldLockToken as string)))
+              ).every(Boolean);
             if (!healthy) throw new Error("lock");
-            const qs = new URLSearchParams({ mode: "preflight", env: "mx", limit: "100",
-              page: String(scanPage), test_key: TEST_KEY });
+            const qs = new URLSearchParams({
+              mode: "preflight",
+              env: "mx",
+              limit: "100",
+              page: String(scanPage),
+              test_key: TEST_KEY,
+            });
             const res = await fetch(`${functionsBase}/sync-cdo-products?${qs}`, {
-              method: "POST", headers: invokeHeaders, body: JSON.stringify({ checkpoint: cdoProgress.checkpoint }),
+              method: "POST",
+              headers: invokeHeaders,
+              body: JSON.stringify({ checkpoint: cdoProgress.checkpoint }),
             });
             if (!res.ok) throw new Error("preflight HTTP");
-            const body = await res.json() as Record<string, unknown>;
+            const body = (await res.json()) as Record<string, unknown>;
             const rejected = body.complete === true && body.can_apply === false;
             const recovery = rejected ? restartRejectedCdoScan(cdoProgress, body) : null;
             const next = recovery ? recovery.progress : acceptCdoScan(cdoProgress, body);
             const { error } = await supabase.from("stock_refresh_run_items").insert({
-              run_id: runId, provider, batch_number: b, page_used: scanPage,
-              offset_used: null, offer_offset_used: null, status: recovery ? "failed" : "success", items_seen: 0, stock_updated: 0,
-              response: recovery ? recovery.evidence : { mode: "preflight", page: scanPage, complete: body.complete,
-                can_apply: body.can_apply, review_groups: body.review_groups, total_pages: body.total_pages },
+              run_id: runId,
+              provider,
+              batch_number: b,
+              page_used: scanPage,
+              offset_used: null,
+              offer_offset_used: null,
+              status: recovery ? "failed" : "success",
+              items_seen: 0,
+              stock_updated: 0,
+              response: recovery
+                ? recovery.evidence
+                : {
+                    mode: "preflight",
+                    page: scanPage,
+                    complete: body.complete,
+                    can_apply: body.can_apply,
+                    review_groups: body.review_groups,
+                    total_pages: body.total_pages,
+                  },
               error: recovery ? "CDO requiere revisar el resultado previo al nuevo escaneo." : null,
             });
             if (error) throw new Error("preflight evidence");
@@ -502,13 +542,21 @@ Deno.serve(async (req) => {
             cdoProgress = next;
             if (recovery) {
               summary[provider].last_status = "preflight_wait";
-              errors.push({ provider, batch: b, message: "CDO requiere revisión. Nuevo escaneo desde " + new Date(next.retryAfter!).toISOString() });
+              errors.push({
+                provider,
+                batch: b,
+                message: "CDO requiere revisión. Nuevo escaneo desde " + new Date(next.retryAfter!).toISOString(),
+              });
             } else {
               summary[provider].last_status = next.phase === "apply" ? "preflight_complete" : "preflight_in_progress";
             }
           } catch {
             summary[provider].last_status = "failed";
-            errors.push({ provider, batch: b, message: "CDO preflight falló o requiere revisión; no se aplicaron datos en este paso." });
+            errors.push({
+              provider,
+              batch: b,
+              message: "CDO preflight falló o requiere revisión; no se aplicaron datos en este paso.",
+            });
           }
           break;
         }
@@ -518,38 +566,40 @@ Deno.serve(async (req) => {
         let offerOffsetUsed: number | null = null;
 
         if (provider === "cdo_mx") {
-          const pageParam = b === 1 && pageOverride != null
-            ? parseInt(pageOverride, 10)
-            : (cur.next_page ?? 1);
+          const pageParam = b === 1 && pageOverride != null ? parseInt(pageOverride, 10) : (cur.next_page ?? 1);
           pageUsed = Number.isFinite(pageParam) && pageParam >= 1 ? pageParam : 1;
-          const offerOffsetParam = b === 1 && offerOffsetOverride != null
-            ? parseInt(offerOffsetOverride, 10)
-            : (cur.next_offer_offset ?? 0);
-          offerOffsetUsed = Number.isFinite(offerOffsetParam) && offerOffsetParam >= 0
-            ? offerOffsetParam
-            : 0;
+          const offerOffsetParam =
+            b === 1 && offerOffsetOverride != null ? parseInt(offerOffsetOverride, 10) : (cur.next_offer_offset ?? 0);
+          offerOffsetUsed = Number.isFinite(offerOffsetParam) && offerOffsetParam >= 0 ? offerOffsetParam : 0;
           const qs = new URLSearchParams({
-            mode, env: "mx", limit: String(mode === "full" ? 100 : limit), page: String(pageUsed),
-            offer_limit: "500", offer_offset: String(offerOffsetUsed), test_key: TEST_KEY,
+            mode,
+            env: "mx",
+            limit: String(mode === "full" ? 100 : limit),
+            page: String(pageUsed),
+            offer_limit: "500",
+            offer_offset: String(offerOffsetUsed),
+            test_key: TEST_KEY,
           });
           endpoint = `${functionsBase}/sync-cdo-products?${qs.toString()}`;
         } else if (provider === "forpromotional") {
-          const offParam = b === 1 && offsetOverride != null
-            ? parseInt(offsetOverride, 10)
-            : (cur.next_offset ?? 0);
+          const offParam = b === 1 && offsetOverride != null ? parseInt(offsetOverride, 10) : (cur.next_offset ?? 0);
           offsetUsed = Number.isFinite(offParam) && offParam >= 0 ? offParam : 0;
           const qs = new URLSearchParams({
-            mode, limit: String(limit), offset: String(offsetUsed), test_key: TEST_KEY,
+            mode,
+            limit: String(limit),
+            offset: String(offsetUsed),
+            test_key: TEST_KEY,
           });
           endpoint = `${functionsBase}/sync-forpromotional-products?${qs.toString()}`;
         } else {
-          const offParam = b === 1 && offsetOverride != null
-            ? parseInt(offsetOverride, 10)
-            : (cur.next_offset ?? 0);
+          const offParam = b === 1 && offsetOverride != null ? parseInt(offsetOverride, 10) : (cur.next_offset ?? 0);
           offsetUsed = Number.isFinite(offParam) && offParam >= 0 ? offParam : 0;
           const qs = new URLSearchParams({
-            mode, limit: String(limit), offset: String(offsetUsed),
-            sync_stock: "true", test_key: TEST_KEY,
+            mode,
+            limit: String(limit),
+            offset: String(offsetUsed),
+            sync_stock: "true",
+            test_key: TEST_KEY,
           });
           endpoint = `${functionsBase}/sync-g4-products?${qs.toString()}`;
         }
@@ -564,9 +614,11 @@ Deno.serve(async (req) => {
 
         if (provider === "cdo_mx" && mode === "full") cdoApplyOk = false;
 
-        const locksHealthy = !heldLockToken || await Promise.all(
-          heldLockScopes.map((scope) => renewLock(supabase, scope, heldLockToken as string)),
-        ).then((results) => results.every(Boolean));
+        const locksHealthy =
+          !heldLockToken ||
+          (await Promise.all(heldLockScopes.map((scope) => renewLock(supabase, scope, heldLockToken as string))).then(
+            (results) => results.every(Boolean),
+          ));
 
         if (!locksHealthy) {
           itemStatus = "failed";
@@ -584,14 +636,20 @@ Deno.serve(async (req) => {
                 cdoStored = await cdoStore.save(cdoStored, { ...cdoProgress, pending: true });
                 cdoPending = true;
               }
-              request = { method: "POST", headers: invokeHeaders,
-                body: JSON.stringify({ snapshot: cdoProgress.snapshot }) };
+              request = {
+                method: "POST",
+                headers: invokeHeaders,
+                body: JSON.stringify({ snapshot: cdoProgress.snapshot }),
+              };
             }
             const res = await fetch(endpoint, request);
             httpStatus = res.status;
             const text = await res.text();
-            try { respJson = JSON.parse(text) as Record<string, unknown>; }
-            catch { respJson = { raw: text.slice(0, 500) }; }
+            try {
+              respJson = JSON.parse(text) as Record<string, unknown>;
+            } catch {
+              respJson = { raw: text.slice(0, 500) };
+            }
           } catch (e) {
             itemStatus = "failed";
             itemErr = e instanceof Error ? e.message : "fetch error";
@@ -600,22 +658,21 @@ Deno.serve(async (req) => {
         }
 
         // Resumen del batch
-        const itemsSeen = Number(
-          (respJson as Record<string, unknown> | null)?.["items_processed"] ??
-          (respJson as Record<string, unknown> | null)?.["total_received"] ?? 0
-        ) || 0;
-        const stockUpdated = Number(
-          (respJson as Record<string, unknown> | null)?.["items_upserted"] ?? 0
-        ) || 0;
-        const hasMoreOffers = provider === "cdo_mx"
-          ? Boolean((respJson as Record<string, unknown> | null)?.["has_more_offers"])
-          : false;
-        const hasMorePages = provider === "cdo_mx"
-          ? Boolean((respJson as Record<string, unknown> | null)?.["has_more_pages"])
-          : false;
-        const hasMore = provider === "cdo_mx"
-          ? hasMoreOffers || hasMorePages
-          : Boolean((respJson as Record<string, unknown> | null)?.["has_more"]);
+        const itemsSeen =
+          Number(
+            (respJson as Record<string, unknown> | null)?.["items_processed"] ??
+              (respJson as Record<string, unknown> | null)?.["total_received"] ??
+              0,
+          ) || 0;
+        const stockUpdated = Number((respJson as Record<string, unknown> | null)?.["items_upserted"] ?? 0) || 0;
+        const hasMoreOffers =
+          provider === "cdo_mx" ? Boolean((respJson as Record<string, unknown> | null)?.["has_more_offers"]) : false;
+        const hasMorePages =
+          provider === "cdo_mx" ? Boolean((respJson as Record<string, unknown> | null)?.["has_more_pages"]) : false;
+        const hasMore =
+          provider === "cdo_mx"
+            ? hasMoreOffers || hasMorePages
+            : Boolean((respJson as Record<string, unknown> | null)?.["has_more"]);
         const nextOffsetResp = (respJson as Record<string, unknown> | null)?.["next_offset"];
         const nextPageResp = (respJson as Record<string, unknown> | null)?.["next_page"];
         const nextOfferOffsetResp = (respJson as Record<string, unknown> | null)?.["next_offer_offset"];
@@ -631,8 +688,11 @@ Deno.serve(async (req) => {
         if (itemStatus === "success" && provider === "cdo_mx" && mode === "full") {
           try {
             if (!cdoProgress) throw new Error("missing progress");
-            validateCdoApplyResponse(respJson, { page: pageUsed as number, offer: offerOffsetUsed as number,
-              cycle: cdoProgress.cursor.cycle });
+            validateCdoApplyResponse(respJson, {
+              page: pageUsed as number,
+              offer: offerOffsetUsed as number,
+              cycle: cdoProgress.cursor.cycle,
+            });
           } catch {
             itemStatus = "failed";
             itemErr = "CDO respuesta de escritura inválida; reconciliar antes de reintentar.";
@@ -657,7 +717,10 @@ Deno.serve(async (req) => {
           if (!batchId) {
             itemStatus = "failed";
             itemErr = "materialization requires provider batch_id";
-          } else if (!heldLockToken || !(await acquireLock(supabase, "catalog_materialization", heldLockToken, runId))) {
+          } else if (
+            !heldLockToken ||
+            !(await acquireLock(supabase, "catalog_materialization", heldLockToken, runId))
+          ) {
             itemStatus = "failed";
             itemErr = "catalog materialization lock busy";
           } else {
@@ -752,13 +815,18 @@ Deno.serve(async (req) => {
           break; // no seguir con más batches de este proveedor
         }
 
-        const cursorAdvance = advanceProviderCursor(provider, {
-          next_offset: cur.next_offset,
-          next_page: cur.next_page,
-          next_offer_offset: cur.next_offer_offset,
-          cycle_count: cur.cycle_count,
-          last_completed_cycle_at: cur.last_completed_cycle_at,
-        }, respJson, pageUsed);
+        const cursorAdvance = advanceProviderCursor(
+          provider,
+          {
+            next_offset: cur.next_offset,
+            next_page: cur.next_page,
+            next_offer_offset: cur.next_offer_offset,
+            cycle_count: cur.cycle_count,
+            last_completed_cycle_at: cur.last_completed_cycle_at,
+          },
+          respJson,
+          pageUsed,
+        );
         if (!cursorAdvance.ok) {
           errors.push({ provider, batch: b, message: cursorAdvance.reason });
           break;
@@ -781,24 +849,30 @@ Deno.serve(async (req) => {
     stage = "run_close";
     const preCursorFailedCount = errors.length;
     const preCursorStatus: "success" | "partial_failed" | "failed" =
-      preCursorFailedCount === 0 ? "success" :
-      batchesExecuted > preCursorFailedCount ? "partial_failed" : "failed";
+      preCursorFailedCount === 0 ? "success" : batchesExecuted > preCursorFailedCount ? "partial_failed" : "failed";
     const preCursorCycleStatus = cycleStatus({ providers, summaries: summary, errors });
-    const preCursorRunUpdate = await supabase.from("stock_refresh_runs").update({
-      status: preCursorStatus,
-      finished_at: new Date().toISOString(),
-      result: {
-        batches_executed: batchesExecuted,
-        cycle_status: preCursorCycleStatus,
-        cursors_before: cursorsBefore,
-        summary,
-        cursors_after: cursorsMap,
-        errors,
-      },
-      error: preCursorFailedCount > 0
-        ? errors.map((e) => `${e.provider}#${e.batch}: ${e.message}`).join(" | ").slice(0, 1000)
-        : null,
-    }).eq("id", runId);
+    const preCursorRunUpdate = await supabase
+      .from("stock_refresh_runs")
+      .update({
+        status: preCursorStatus,
+        finished_at: new Date().toISOString(),
+        result: {
+          batches_executed: batchesExecuted,
+          cycle_status: preCursorCycleStatus,
+          cursors_before: cursorsBefore,
+          summary,
+          cursors_after: cursorsMap,
+          errors,
+        },
+        error:
+          preCursorFailedCount > 0
+            ? errors
+                .map((e) => `${e.provider}#${e.batch}: ${e.message}`)
+                .join(" | ")
+                .slice(0, 1000)
+            : null,
+      })
+      .eq("id", runId);
     if (preCursorRunUpdate.error) {
       await releaseLocks(supabase, heldLockScopes, heldLockToken);
       heldLockScopes = [];
@@ -842,33 +916,45 @@ Deno.serve(async (req) => {
         try {
           cdoStored = await cdoStore.save(cdoStored, { ...cdoProgress, pending: false });
         } catch {
-          errors.push({ provider: "cdo_mx", batch: 0,
-            message: "CDO cursor guardado sin confirmar checkpoint; requiere reconciliación." });
+          errors.push({
+            provider: "cdo_mx",
+            batch: 0,
+            message: "CDO cursor guardado sin confirmar checkpoint; requiere reconciliación.",
+          });
         }
       }
     }
 
     const cursorWriteFailed = errors.length > preCursorFailedCount;
     const finalFailedCount = errors.length;
-    const finalStatus: "success" | "partial_failed" | "failed" =
-      finalFailedCount === 0 ? preCursorStatus : "failed";
+    const finalStatus: "success" | "partial_failed" | "failed" = finalFailedCount === 0 ? preCursorStatus : "failed";
     const finalCycleStatus = cycleStatus({ providers, summaries: summary, errors });
 
     if (cursorWriteFailed) {
-      const correction = await supabase.from("stock_refresh_runs").update({
-        status: finalStatus,
-        error: errors.map((e) => `${e.provider}#${e.batch}: ${e.message}`).join(" | ").slice(0, 1000),
-        result: {
-          batches_executed: batchesExecuted,
-          cycle_status: finalCycleStatus,
-          cursors_before: cursorsBefore,
-          summary,
-          cursors_after: cursorsMap,
-          errors,
-        },
-      }).eq("id", runId);
+      const correction = await supabase
+        .from("stock_refresh_runs")
+        .update({
+          status: finalStatus,
+          error: errors
+            .map((e) => `${e.provider}#${e.batch}: ${e.message}`)
+            .join(" | ")
+            .slice(0, 1000),
+          result: {
+            batches_executed: batchesExecuted,
+            cycle_status: finalCycleStatus,
+            cursors_before: cursorsBefore,
+            summary,
+            cursors_after: cursorsMap,
+            errors,
+          },
+        })
+        .eq("id", runId);
       if (correction.error) {
-        errors.push({ provider: "runtime", batch: 0, message: `run failure finalization: ${correction.error.message}` });
+        errors.push({
+          provider: "runtime",
+          batch: 0,
+          message: `run failure finalization: ${correction.error.message}`,
+        });
       }
     }
 
@@ -888,19 +974,23 @@ Deno.serve(async (req) => {
       cursors_after: cursorsMap,
       errors,
       summary,
-      note: mode === "dry_run"
-        ? "dry_run: materialize_product_ids usa la ruta materialization-only zero-write; sin IDs se conserva el flujo de refresh existente."
-        : "full: CDO valida el catálogo antes de escribir; la aplicación incierta requiere reconciliación.",
+      note:
+        mode === "dry_run"
+          ? "dry_run: materialize_product_ids usa la ruta materialization-only zero-write; sin IDs se conserva el flujo de refresh existente."
+          : "full: CDO valida el catálogo antes de escribir; la aplicación incierta requiere reconciliación.",
     });
   } catch (e) {
     if (activeSupabase) {
       if (activeRunId) {
-        await activeSupabase.from("stock_refresh_runs").update({
-          status: "failed",
-          finished_at: new Date().toISOString(),
-          error: e instanceof Error ? e.message.slice(0, 1000) : "fatal error",
-          result: { cycle_status: "failed", stage },
-        }).eq("id", activeRunId);
+        await activeSupabase
+          .from("stock_refresh_runs")
+          .update({
+            status: "failed",
+            finished_at: new Date().toISOString(),
+            error: e instanceof Error ? e.message.slice(0, 1000) : "fatal error",
+            result: { cycle_status: "failed", stage },
+          })
+          .eq("id", activeRunId);
       }
       if (materializationLockHeld && heldLockToken) {
         await releaseLock(activeSupabase, "catalog_materialization", heldLockToken);
@@ -910,7 +1000,8 @@ Deno.serve(async (req) => {
     }
     console.log("fatal", { stage, error: e instanceof Error ? e.message : "unknown" });
     return jsonResponse(500, {
-      ok: false, stage,
+      ok: false,
+      stage,
       error_message: e instanceof Error ? e.message : "error desconocido",
     });
   }

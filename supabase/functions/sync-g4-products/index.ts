@@ -1,4 +1,4 @@
-// Edge Function: sync-g4-products
+// Edge Function: sync-g4-products | Despliegue coordinado 2026-12-30
 // Sincroniza catálogo G4 México (SOAP WSDL) hacia tablas multi-proveedor.
 // - default mode = dry_run (no escribe).
 // - vinculo a productos_b2b: siempre null.
@@ -11,18 +11,13 @@ import { planProviderDuplicates } from "../_shared/provider-duplicate-plan.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Content-Type": "application/json",
 };
 
 const PROVIDER_CODE = "g4_mx";
-const NAMESPACES = [
-  "http://tempuri.org/",
-  "http://www.4promotional.net/",
-  "urn:G4",
-];
+const NAMESPACES = ["http://tempuri.org/", "http://www.4promotional.net/", "urn:G4"];
 
 function jsonResponse(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
@@ -31,7 +26,9 @@ function jsonResponse(status: number, body: Record<string, unknown>) {
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "number" && Number.isFinite(v)) return v;
-  const s = String(v).trim().replace(/[^0-9.\-]/g, "");
+  const s = String(v)
+    .trim()
+    .replace(/[^0-9.\-]/g, "");
   if (!s) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
@@ -73,9 +70,7 @@ function buildSoapEnvelope(
   sku: string | null,
   namespace: string,
 ): string {
-  const skuNode = sku !== null && sku !== ""
-    ? `<tns:sku>${escapeXml(sku)}</tns:sku>`
-    : "";
+  const skuNode = sku !== null && sku !== "" ? `<tns:sku>${escapeXml(sku)}</tns:sku>` : "";
   return `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tns="${namespace}">
   <soap:Body>
@@ -89,9 +84,7 @@ function buildSoapEnvelope(
 }
 
 function tryDecodeBase64Inner(text: string): string {
-  const inner = text.match(
-    /<[^>]*(?:Result|Return)[^>]*>([\s\S]*?)<\/[^>]*(?:Result|Return)[^>]*>/i,
-  );
+  const inner = text.match(/<[^>]*(?:Result|Return)[^>]*>([\s\S]*?)<\/[^>]*(?:Result|Return)[^>]*>/i);
   const candidate = (inner?.[1] ?? text).trim();
   const stripped = candidate.replace(/\s+/g, "");
   if (/^[A-Za-z0-9+/=]+$/.test(stripped) && stripped.length > 16) {
@@ -124,10 +117,7 @@ function extractAttributes(openTag: string): Record<string, string> {
 }
 
 function extractChildText(xml: string, tag: string): string | null {
-  const re = new RegExp(
-    `<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`,
-    "i",
-  );
+  const re = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, "i");
   const m = xml.match(re);
   if (!m) return null;
   const inner = m[1].trim();
@@ -136,7 +126,10 @@ function extractChildText(xml: string, tag: string): string | null {
   return cdata ? cdata[1].trim() : decodeHtmlEntities(inner);
 }
 
-function extractAllElements(xml: string, tag: string): Array<{ open: string; inner: string; attrs: Record<string, string> }> {
+function extractAllElements(
+  xml: string,
+  tag: string,
+): Array<{ open: string; inner: string; attrs: Record<string, string> }> {
   const out: Array<{ open: string; inner: string; attrs: Record<string, string> }> = [];
   // Self-closing
   const selfRe = new RegExp(`<${tag}\\b([^>]*)\\/>`, "gi");
@@ -191,11 +184,7 @@ function getElementUrls(xml: string, tags: string[]): string[] {
 }
 
 // Extrae valor combinando @attribute y hijo con el mismo nombre
-function getField(
-  attrs: Record<string, string>,
-  inner: string,
-  name: string,
-): string | null {
+function getField(attrs: Record<string, string>, inner: string, name: string): string | null {
   if (attrs[name] !== undefined && attrs[name] !== "") return attrs[name];
   return extractChildText(inner, name);
 }
@@ -237,15 +226,10 @@ function parseRangoToMinQty(rango: string | null): number | null {
 function parseG4Product(open: string, inner: string): G4Product {
   const attrs = extractAttributes(open);
   const codigo_producto =
-    getField(attrs, inner, "codigo_producto") ??
-    getField(attrs, inner, "sku") ??
-    getField(attrs, inner, "code") ??
-    "";
+    getField(attrs, inner, "codigo_producto") ?? getField(attrs, inner, "sku") ?? getField(attrs, inner, "code") ?? "";
   const codigo_color = getField(attrs, inner, "codigo_color") ?? "";
   const activoRaw = getField(attrs, inner, "activo");
-  const activo = activoRaw === null
-    ? true
-    : /^(1|true|si|sí|yes)$/i.test(String(activoRaw).trim());
+  const activo = activoRaw === null ? true : /^(1|true|si|sí|yes)$/i.test(String(activoRaw).trim());
 
   // Imágenes: G4 entrega URL como atributo (url="...") o como texto interno.
   // <principal url="..."/>, <ambientada url="..."/>, <adicionales><adicional url="..."/></adicionales>
@@ -273,16 +257,7 @@ function parseG4Product(open: string, inner: string): G4Product {
 
   // Extras: preservar campos varios en payload
   const extras: Record<string, unknown> = {};
-  for (const k of [
-    "medidas",
-    "peso",
-    "impresion",
-    "area_impresion",
-    "caja",
-    "ventajas",
-    "marca",
-    "origen",
-  ]) {
+  for (const k of ["medidas", "peso", "impresion", "area_impresion", "caja", "ventajas", "marca", "origen"]) {
     const v = getField(attrs, inner, k);
     if (v !== null) extras[k] = v;
   }
@@ -357,7 +332,7 @@ async function callSoap(
         method: "POST",
         headers: {
           "Content-Type": "text/xml; charset=utf-8",
-          "SOAPAction": `"${soapAction}"`,
+          SOAPAction: `"${soapAction}"`,
         },
         body: envelope,
         signal: controller.signal,
@@ -445,12 +420,20 @@ Deno.serve(async (req) => {
       const offerId = q.get("expected_offer_id") ?? "";
       const offsetText = q.get("offset") ?? "";
       const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (required.some((key) => q.getAll(key).length !== 1) ||
-        q.get("mode") !== "pilot" || q.get("limit") !== "1" ||
+      if (
+        required.some((key) => q.getAll(key).length !== 1) ||
+        q.get("mode") !== "pilot" ||
+        q.get("limit") !== "1" ||
         q.get("sync_stock") !== "false" ||
-        !/^(0|[1-9]\d*)$/.test(offsetText) || !Number.isSafeInteger(Number(offsetText)) ||
-        !sku || sku.trim() !== sku || !color || color.trim() !== color ||
-        !uuid.test(rawId) || !uuid.test(offerId)) {
+        !/^(0|[1-9]\d*)$/.test(offsetText) ||
+        !Number.isSafeInteger(Number(offsetText)) ||
+        !sku ||
+        sku.trim() !== sku ||
+        !color ||
+        color.trim() !== color ||
+        !uuid.test(rawId) ||
+        !uuid.test(offerId)
+      ) {
         return jsonResponse(400, { ok: false, error: "Parámetros de pilot incompletos o inválidos" });
       }
       pilotScope = { sku, color, rawId, offerId };
@@ -498,9 +481,8 @@ Deno.serve(async (req) => {
       const identity = JSON.stringify([product.codigo_producto, product.codigo_color]);
       const ladder = planG4PriceScales(product.escalas);
       if (ladder.status !== "ready") return { key: null, identity: null, cost: null };
-      const cost = ladder.status === "ready"
-        ? JSON.stringify([...ladder.tiers].sort((a, b) => a.min_qty - b.min_qty))
-        : null;
+      const cost =
+        ladder.status === "ready" ? JSON.stringify([...ladder.tiers].sort((a, b) => a.min_qty - b.min_qty)) : null;
       return { key: identity, identity, cost };
     });
     const blockDecisions = duplicatePlan.slice(offset, offset + limit);
@@ -512,8 +494,7 @@ Deno.serve(async (req) => {
     }
     if (pilotScope) {
       const p = block[0];
-      if (block.length !== 1 || !p || p.codigo_producto !== pilotScope.sku ||
-        p.codigo_color !== pilotScope.color) {
+      if (block.length !== 1 || !p || p.codigo_producto !== pilotScope.sku || p.codigo_color !== pilotScope.color) {
         return jsonResponse(409, { ok: false, mode, error: "La identidad de G4 no coincide con el piloto" });
       }
 
@@ -528,8 +509,13 @@ Deno.serve(async (req) => {
         .eq("proveedor_id", proveedor_id)
         .eq("provider_sku", pilotScope.sku)
         .maybeSingle();
-      if (rawError || !raw || raw.id !== pilotScope.rawId ||
-        raw.productos_b2b_id !== null || raw.subcategoria !== null) {
+      if (
+        rawError ||
+        !raw ||
+        raw.id !== pilotScope.rawId ||
+        raw.productos_b2b_id !== null ||
+        raw.subcategoria !== null
+      ) {
         return jsonResponse(409, { ok: false, mode, error: "Fuente existente del piloto no verificada" });
       }
       const { data: offer, error: offerError } = await supabase
@@ -589,9 +575,8 @@ Deno.serve(async (req) => {
         sample,
         next_offset,
         has_more: next_offset !== null,
-        next_url_suggested: next_offset === null
-          ? null
-          : `?mode=dry_run&limit=${limit}&offset=${next_offset}&sync_stock=${syncStock}`,
+        next_url_suggested:
+          next_offset === null ? null : `?mode=dry_run&limit=${limit}&offset=${next_offset}&sync_stock=${syncStock}`,
       });
     }
 
@@ -654,8 +639,12 @@ Deno.serve(async (req) => {
             escalas_manual_review++;
             if (escalas_manual_review_sample.length < 20) {
               escalas_manual_review_sample.push({
-                provider_raw_product_id: null, codigo_producto: p.codigo_producto, modelo: p.model,
-                reason: scalePlan.reason, invalid_count: scalePlan.invalid_count, conflicts: scalePlan.conflicts,
+                provider_raw_product_id: null,
+                codigo_producto: p.codigo_producto,
+                modelo: p.model,
+                reason: scalePlan.reason,
+                invalid_count: scalePlan.invalid_count,
+                conflicts: scalePlan.conflicts,
               });
             }
           }
@@ -699,12 +688,17 @@ Deno.serve(async (req) => {
             activo: p.activo,
             last_seen_at: new Date().toISOString(),
           };
-          const rawWrite = mode === "pilot"
-            ? supabase.from("provider_raw_products").update(rawValues)
-              .eq("id", pilotScope!.rawId).eq("proveedor_id", proveedor_id)
-              .eq("provider_sku", p.codigo_producto)
-              .is("productos_b2b_id", null).is("subcategoria", null)
-            : supabase.from("provider_raw_products").upsert(rawValues, { onConflict: "proveedor_id,provider_sku" });
+          const rawWrite =
+            mode === "pilot"
+              ? supabase
+                  .from("provider_raw_products")
+                  .update(rawValues)
+                  .eq("id", pilotScope!.rawId)
+                  .eq("proveedor_id", proveedor_id)
+                  .eq("provider_sku", p.codigo_producto)
+                  .is("productos_b2b_id", null)
+                  .is("subcategoria", null)
+              : supabase.from("provider_raw_products").upsert(rawValues, { onConflict: "proveedor_id,provider_sku" });
           const { data: rawRow, error: rawErr } = await rawWrite.select("id").single();
 
           if (rawErr || !rawRow) {
@@ -733,14 +727,20 @@ Deno.serve(async (req) => {
             atributos,
             activo: p.activo,
           };
-          const offerWrite = mode === "pilot"
-            ? supabase.from("producto_proveedor_ofertas").update(offerValues)
-              .eq("id", pilotScope!.offerId).eq("provider_raw_product_id", provider_raw_product_id)
-              .eq("proveedor_id", proveedor_id).eq("variant_sku", p.codigo_producto)
-              .eq("color_code", p.codigo_color ?? "").eq("talla", "")
-            : supabase.from("producto_proveedor_ofertas").upsert(offerValues, {
-              onConflict: "provider_raw_product_id,variant_sku,color_code,talla",
-            });
+          const offerWrite =
+            mode === "pilot"
+              ? supabase
+                  .from("producto_proveedor_ofertas")
+                  .update(offerValues)
+                  .eq("id", pilotScope!.offerId)
+                  .eq("provider_raw_product_id", provider_raw_product_id)
+                  .eq("proveedor_id", proveedor_id)
+                  .eq("variant_sku", p.codigo_producto)
+                  .eq("color_code", p.codigo_color ?? "")
+                  .eq("talla", "")
+              : supabase.from("producto_proveedor_ofertas").upsert(offerValues, {
+                  onConflict: "provider_raw_product_id,variant_sku,color_code,talla",
+                });
           const { data: ofertaRow, error: ofertaErr } = await offerWrite.select("id").single();
 
           if (ofertaErr || !ofertaRow) {
@@ -749,10 +749,11 @@ Deno.serve(async (req) => {
           const oferta_id = ofertaRow.id as string;
 
           // The complete ladder was validated before any product write.
-          const { data: insertedCount, error: scaleErr } = await supabase.rpc(
-            "replace_g4_product_price_scales_v1",
-            { p_oferta_id: oferta_id, p_proveedor_id: proveedor_id, p_escalas: scalePlan.tiers },
-          );
+          const { data: insertedCount, error: scaleErr } = await supabase.rpc("replace_g4_product_price_scales_v1", {
+            p_oferta_id: oferta_id,
+            p_proveedor_id: proveedor_id,
+            p_escalas: scalePlan.tiers,
+          });
           if (scaleErr) throw new Error(`escalas RPC: ${scaleErr.message}`);
           if (insertedCount !== scalePlan.tiers.length) throw new Error("escalas RPC: cantidad devuelta inesperada");
 
@@ -760,13 +761,7 @@ Deno.serve(async (req) => {
           if (syncStock) {
             stock_attempted++;
             try {
-              const stockSoap = await callSoap(
-                endpoint,
-                "getProductStock",
-                G4_USER,
-                G4_KEY,
-                p.codigo_producto,
-              );
+              const stockSoap = await callSoap(endpoint, "getProductStock", G4_USER, G4_KEY, p.codigo_producto);
               if (!stockSoap.ok) {
                 throw new Error(`SOAP getProductStock: ${stockSoap.error ?? "sin respuesta"}`);
               }
@@ -775,9 +770,7 @@ Deno.serve(async (req) => {
               const match =
                 stocks.find((s) => (s.codigo_color ?? "").toLowerCase() === targetColor) ??
                 stocks.find(
-                  (s) =>
-                    (s.codigo_producto ?? "").toLowerCase() ===
-                    (p.codigo_producto ?? "").toLowerCase(),
+                  (s) => (s.codigo_producto ?? "").toLowerCase() === (p.codigo_producto ?? "").toLowerCase(),
                 ) ??
                 stocks[0] ??
                 null;
@@ -786,27 +779,18 @@ Deno.serve(async (req) => {
               }
               stock_found++;
               const cantidad = Number.isFinite(match.existencias) ? match.existencias : 0;
-              const disponibilidad = cantidad <= 0
-                ? "agotado"
-                : cantidad < 50
-                ? "bajo"
-                : "disponible";
+              const disponibilidad = cantidad <= 0 ? "agotado" : cantidad < 50 ? "bajo" : "disponible";
 
               // Estrategia segura: delete + insert (además cubre casos sin constraint)
-              await supabase
-                .from("producto_proveedor_stock")
-                .delete()
-                .eq("oferta_id", oferta_id);
+              await supabase.from("producto_proveedor_stock").delete().eq("oferta_id", oferta_id);
 
-              const { error: stInsErr } = await supabase
-                .from("producto_proveedor_stock")
-                .insert({
-                  oferta_id,
-                  proveedor_id,
-                  cantidad,
-                  disponibilidad,
-                  updated_at: new Date().toISOString(),
-                });
+              const { error: stInsErr } = await supabase.from("producto_proveedor_stock").insert({
+                oferta_id,
+                proveedor_id,
+                cantidad,
+                disponibilidad,
+                updated_at: new Date().toISOString(),
+              });
               if (stInsErr) throw new Error(`stock insert: ${stInsErr.message}`);
               stock_updated++;
             } catch (stockErr) {
@@ -815,10 +799,7 @@ Deno.serve(async (req) => {
                 stock_failed_sample.push({
                   codigo_producto: p.codigo_producto,
                   codigo_color: p.codigo_color ?? "",
-                  error:
-                    stockErr instanceof Error
-                      ? stockErr.message.slice(0, 240)
-                      : String(stockErr).slice(0, 240),
+                  error: stockErr instanceof Error ? stockErr.message.slice(0, 240) : String(stockErr).slice(0, 240),
                 });
               }
             }
@@ -849,10 +830,7 @@ Deno.serve(async (req) => {
 
       // A one-item pilot does not constitute a full provider sync.
       if (mode !== "pilot" && items_failed === 0) {
-        await supabase
-          .from("proveedores")
-          .update({ last_sync_at: new Date().toISOString() })
-          .eq("id", proveedor_id);
+        await supabase.from("proveedores").update({ last_sync_at: new Date().toISOString() }).eq("id", proveedor_id);
       }
     } catch (fatal) {
       await supabase
@@ -876,9 +854,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const next_offset = mode === "pilot"
-      ? null
-      : offset + block.length < total_received ? offset + block.length : null;
+    const next_offset = mode === "pilot" ? null : offset + block.length < total_received ? offset + block.length : null;
     return jsonResponse(mode === "pilot" && items_failed > 0 ? 500 : 200, {
       ok: items_failed === 0 && duplicateRecordsReview === 0,
       mode,
@@ -904,9 +880,8 @@ Deno.serve(async (req) => {
       coverage,
       next_offset,
       has_more: next_offset !== null,
-      next_url_suggested: next_offset === null
-        ? null
-        : `?mode=full&limit=${limit}&offset=${next_offset}&sync_stock=${syncStock}`,
+      next_url_suggested:
+        next_offset === null ? null : `?mode=full&limit=${limit}&offset=${next_offset}&sync_stock=${syncStock}`,
     });
   } catch (e) {
     return jsonResponse(500, {

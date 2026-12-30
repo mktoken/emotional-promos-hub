@@ -63,6 +63,8 @@ La decisión no autoriza ejecución externa de Supabase, migraciones de fallback
 
 | D-036 | 2026-10-17 | Mantener el Consultor de Proyectos Inteligente como `PARKED / PLANNED` y retomarlo solo mediante `CHK-AI-ADVISOR-01` después de cerrar Brand/Web, certificar la beta y validar el flujo catálogo → brief → solicitud → CRM → asesor | El handoff canónico conserva la investigación y las decisiones preliminares. La arquitectura futura es workflow determinístico + un LLM especializado + herramientas autoritativas + validación humana; no se autoriza un agente público, múltiples agentes, cambios en catálogo/pricing/stock ni claims inventados | `docs/strategy/PE_AI_PROJECT_ADVISOR_HANDOFF_V1.md`, `docs/MASTER-STATE.md`, `docs/06_SUPER_AGENTE_COMERCIAL.md`, `docs/10_QA_EVIDENCE.md` | VIGENTE; iniciativa aparcada |
 
+| D-037 | 2026-12-29 | Contar una sola vez las ocurrencias de un mismo producto y variante con igual escala y costo comparable | La regla aplica a todos los proveedores. Conservar colores, tallas y escalas distintos. Si el costo o la identidad difieren, separar para revisión y conservar la evidencia. No sumar existencias por repetir una fila | `docs/MASTER-STATE.md` | VIGENTE; aplicación en conectores pendiente de integración |
+
 Decisiones canónicas asociadas:
 
 1. El backend de proyección modelo está desplegado; el frontend público no

@@ -2273,3 +2273,37 @@ La elegibilidad versionada es: `public_visible`, `price_valid`,
 proyección ya no usa `activo`, `pilot` ni `catalog_price_cache` como gates.
 Los conteos CDO y el impacto BEFORE/AFTER de G4 y ForPromotional requieren
 postcheck read-only del runtime; no se inventan desde evidencia estática.
+
+## PE-DUPLICADOS-LOCAL-03 — paginación documentada de CDO (2026-12-29)
+
+La decisión vigente D-037 establece una ocurrencia por identidad, variante, escala y costo comparable. Las variantes distintas se conservan. Las discrepancias requieren revisión y las existencias repetidas no se suman.
+
+El candidato local incorpora la regla para CDO, ForPromotional legado y G4. ForPromotional v2 y las escalas G4 conservan sus controles existentes. CDO compara las páginas antes de aplicar cambios y bloquea la aplicación ante conflictos de identidad, costo o inventario.
+
+La documentación técnica compartida por StockSur, titulada «Stocksur - Documentación API v2», indica 10 productos por página por defecto y un máximo de 100. La respuesta contiene products y meta.pagination con current_page, prev_page, next_page, total_pages y total_count. next_page es nulo en la última página. El orden es el nativo del proveedor y los datos pueden cambiar al instante. El documento consultado registra modificación el 6 de noviembre de 2026. La respuesta del entorno instalado sigue sin verificar.
+
+El candidato valida esos metadatos, rechaza límites mayores a 100 y exige que los totales sean consistentes durante la lectura. La validación previa por POST conserva un checkpoint firmado. Al completar sin conflictos emite un snapshot firmado. Cada solicitud full por POST debe aportar ese snapshot y coteja la huella de su página antes de escribir. Los conflictos se informan por página y desplazamiento sin mostrar costos.
+
+La revisión del código actual de refresh-provider-stock confirma llamadas GET al sincronizador CDO y cursores persistidos sin el snapshot. El candidato bloquearía esas llamadas. El orquestador también admite un límite de hasta 200 productos y trabaja por lotes entre ejecuciones. Requiere adaptación y una estrategia segura para conservar el estado de validación entre ejecuciones. No se ha implementado esa adaptación.
+
+Las 43 pruebas Node pasaron con datos, proveedor y base simulados. TypeScript estricto pasó con declaraciones simuladas de Deno y Supabase. Se cotejaron los archivos base con sus identificadores Git. Deno, las respuestas reales de la API y el entorno remoto quedaron sin verificar.
+
+La documentación no garantiza un snapshot estable del catálogo. Si el proveedor cambia después de aplicar páginas anteriores, una corrida puede quedar parcialmente aplicada. Se debe detener y revisar la corrida.
+
+El checkpoint de revisión de paginación queda cerrado. La integración e instalación permanecen en NO-GO por incompatibilidad del orquestador y falta de verificación del entorno real. Sin SQL, sincronizaciones reales, cambios de inventario ni publicación.
+
+La siguiente acción es diseñar y probar la adaptación de refresh-provider-stock para conservar y validar el snapshot entre ejecuciones.
+
+## PE-DUPLICADOS-LOCAL-04 — refresco CDO y registros sin costo (2026-12-29)
+
+**DESARROLLADO Y PROBADO EN LOCAL.** Se adaptó refresh-provider-stock para validar CDO por páginas de 100 antes de aplicar cambios. El avance se conserva cifrado y ligado al cursor, con control de revisión. Las solicitudes full usan POST con el snapshot firmado. La ejecución de todos los proveedores rota por última ejecución para que el escaneo CDO no consuma siempre el presupuesto. Los otros conectores conservan su contrato de invocación.
+
+**PROPUESTA DE ESQUEMA.** La migración 20261229190000_pe_cdo_refresh_checkpoint_v1.sql crea una tabla privada con RLS y permisos de lectura/escritura limitados a service_role. No se ejecutó. El cifrado usa una clave derivada del secreto de servicio. Una rotación de ese secreto exige reconciliar el checkpoint. El estado pendiente se guarda antes de invocar una escritura. Si la respuesta, la materialización o la persistencia del cursor falla, no se reintenta automáticamente.
+
+**REGLA DE COSTO.** Se omiten las ocurrencias sin costo válido antes de escribir o comparar duplicados. G4 exige una escala válida. ForPromotional usa el campo precio_desc como fuente. El ajuste de financiamiento corresponde a las reglas de precios existentes y no se verificó en producción. CDO exige un costo positivo. Si una ocurrencia obtiene costo válido en una lectura posterior, vuelve a ser elegible. Los conflictos entre costos válidos siguen bloqueados para revisión. Omitir una fila sin costo no elimina ni desactiva ofertas históricas ya almacenadas. La exclusión de esas ofertas requiere una decisión y verificación separadas.
+
+**VERIFICACIÓN.** 61 pruebas Node con proveedor y base simulados. Incluyen reanudación, escritura incierta, cursor incompatible, rotación, exclusión sin costo y recuperación cuando aparece un costo. TypeScript estricto pasó con declaraciones simuladas de Deno y Supabase. No se ejecutaron Deno, SQL, sincronizaciones reales, despliegue ni publicación.
+
+**LÍMITES.** El proveedor no ofrece un snapshot estable. Una página puede cambiar después de que otras se hayan aplicado. No existe atomicidad global. Un estado pendiente exige revisar lo escrito y reconciliar antes de reanudar. Se requiere instalar la migración y las funciones de forma coordinada para evitar que el refresco anterior use GET contra el nuevo contrato.
+
+**CHECKPOINT.** Candidato integrado en la rama pe/duplicados-cdo-refresco-revision-20261229 para revisión. Base b0498e8b28ce43331e9642deb7d0b40236822f7b. Se repitieron 61 pruebas Node y el análisis TypeScript estricto con declaraciones simuladas. Sin merge, instalación, SQL ejecutado, sincronizaciones reales ni publicación. La instalación sigue en NO-GO hasta revisar y autorizar el esquema y el despliegue coordinado.

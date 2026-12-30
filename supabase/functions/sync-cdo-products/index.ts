@@ -6,6 +6,8 @@
 // - no expone tokens ni payloads completos al frontend.
 
 import { cdoColorFields } from "../_shared/cdo-color-name.ts";
+import { planProviderDuplicates } from "../_shared/provider-duplicate-plan.ts";
+import { createCdoSnapshotCodec, readCdoSnapshotBody, readCdoProviderText, CDO_MAX_PAGE_OFFERS, readCdoPagination, type CdoSnapshot, type CdoPagination } from "../_shared/cdo-snapshot.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -188,24 +190,24 @@ function stockBucket(qty: number): "disponible" | "bajo" | "agotado" {
   return "agotado";
 }
 
-function locateProductList(data: unknown): { list: unknown[]; topLevelKeys: string[] } {
-  if (Array.isArray(data)) return { list: data, topLevelKeys: ["<root_array>"] };
+function locateProductList(data: unknown): { list: unknown[]; topLevelKeys: string[]; found: boolean } {
+  if (Array.isArray(data)) return { list: data, topLevelKeys: ["<root_array>"], found: true };
   if (data && typeof data === "object") {
     const obj = data as Record<string, unknown>;
     const keys = Object.keys(obj);
     const candidates = ["products", "productos", "data", "items", "results"];
     for (const k of candidates) {
       const arr = obj[k];
-      if (Array.isArray(arr)) return { list: arr, topLevelKeys: keys };
+      if (Array.isArray(arr)) return { list: arr, topLevelKeys: keys, found: true };
     }
     for (const v of Object.values(obj)) {
       if (Array.isArray(v) && v.length > 0 && typeof v[0] === "object") {
-        return { list: v, topLevelKeys: keys };
+        return { list: v, topLevelKeys: keys, found: true };
       }
     }
-    return { list: [], topLevelKeys: keys };
+    return { list: [], topLevelKeys: keys, found: false };
   }
-  return { list: [], topLevelKeys: [] };
+  return { list: [], topLevelKeys: [], found: false };
 }
 
 Deno.serve(async (req) => {
@@ -249,7 +251,7 @@ Deno.serve(async (req) => {
     }
 
     const rawMode = (url.searchParams.get("mode") ?? "dry_run").toLowerCase();
-    const allowedModes = new Set(["dry_run", "full"]);
+    const allowedModes = new Set(["dry_run", "preflight", "full"]);
     const mode = allowedModes.has(rawMode) ? rawMode : "dry_run";
 
     const limitRaw = url.searchParams.get("limit");
@@ -279,6 +281,36 @@ Deno.serve(async (req) => {
       return n;
     })();
 
+    if (mode !== "dry_run" && limit > 100) {
+      return jsonResponse(400, { ok: false, stage: "snapshot", error_message: "CDO admite hasta 100 productos por página." });
+    }
+    let snapshotCodec: Awaited<ReturnType<typeof createCdoSnapshotCodec>> | null = null;
+    let snapshotState: CdoSnapshot | null = null;
+    if (mode === "preflight" || mode === "full") {
+      if (req.method !== "POST") {
+        return jsonResponse(405, { ok: false, stage: "snapshot", error_message: "Se requiere POST." });
+      }
+      try {
+        const body = await readCdoSnapshotBody(req);
+        snapshotCodec = await createCdoSnapshotCodec(SERVICE_ROLE);
+        if (mode === "preflight") {
+          if (offerOffset !== 0) throw new Error("invalid offset");
+          snapshotState = body.checkpoint
+            ? await snapshotCodec.open(body.checkpoint) : snapshotCodec.start(env, limit);
+          if (snapshotState.complete || snapshotState.env !== env || snapshotState.limit !== limit
+            || page !== snapshotState.pages.length + 1) throw new Error("invalid checkpoint");
+        } else {
+          snapshotState = await snapshotCodec.open(body.snapshot);
+          if (!snapshotState.complete || snapshotState.conflicts !== 0 || snapshotState.records < 1
+            || snapshotState.env !== env || snapshotState.limit !== limit
+            || page > snapshotState.pages.length) throw new Error("invalid snapshot");
+        }
+      } catch {
+        return jsonResponse(409, { ok: false, stage: "snapshot",
+          error_message: "Validación previa ausente, inválida o incompatible." });
+      }
+    }
+
     const supabase = createClient(SUPABASE_URL, SERVICE_ROLE, {
       auth: { persistSession: false },
     });
@@ -307,7 +339,12 @@ Deno.serve(async (req) => {
       method: "GET",
       headers: { accept: "application/json" },
     });
-    const apiText = await apiRes.text();
+    let apiText: string;
+    try {
+      apiText = mode === "dry_run" ? await apiRes.text() : await readCdoProviderText(apiRes);
+    } catch {
+      return jsonResponse(502, { ok: false, stage, error_message: "Respuesta del proveedor inválida o demasiado grande." });
+    }
     if (!apiRes.ok) {
       return jsonResponse(apiRes.status, {
         ok: false, stage,
@@ -329,9 +366,21 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { list, topLevelKeys } = locateProductList(parsed);
+    const { list, topLevelKeys, found } = locateProductList(parsed);
+    if (mode !== "dry_run" && (!found || list.some(item =>
+      !item || typeof item !== "object" || Array.isArray(item)))) {
+      return jsonResponse(502, { ok: false, stage, error_message: "Lista del proveedor inválida." });
+    }
     const itemsReceived = list.length;
-    const hasMorePages = itemsReceived >= limit;
+    let pagination: CdoPagination | null = null;
+    if (mode !== "dry_run") {
+      try { pagination = readCdoPagination(parsed, page, limit); }
+      catch {
+        return jsonResponse(502, { ok: false, stage: "snapshot", error_message: "Metadatos de paginación CDO inválidos." });
+      }
+    }
+    const hasMorePages = mode === "full" && snapshotState
+      ? page < snapshotState.pages.length : itemsReceived >= limit;
     const nextPage = hasMorePages ? page + 1 : null;
 
     // Normalizar a ofertas (una por variant o producto raíz)
@@ -358,8 +407,76 @@ Deno.serve(async (req) => {
     }
 
     const totalOffersDetected = normalizedOffers.length;
-    const offerSlice = normalizedOffers.slice(offerOffset, offerOffset + offerLimit);
-    const itemsProcessed = offerSlice.length;
+    if (mode !== "dry_run" && totalOffersDetected > CDO_MAX_PAGE_OFFERS) {
+      return jsonResponse(409, { ok: false, stage: "snapshot",
+        error_message: "La página excede el límite de ofertas." });
+    }
+    // The same descriptor is used in preflight and in the guarded write path.
+    const describeOffer = ({ p, v }: NormalizedOffer) => {
+      const sku = pickProviderSku(p);
+      if (!sku) return { key: null, identity: null, cost: null };
+      const color = v ? (cleanText(v["color_code"] ?? v["id"]) ?? "") : "";
+      const variantSku = buildVariantSku(p, v);
+      const identity = JSON.stringify([
+        sku.toUpperCase(),
+        v ? cleanText(v["sku"]) ?? cleanText(v["code"]) ?? cleanText(v["id"])
+          ?? cleanText(v["color_code"]) ?? cleanText(v["color"]) ?? cleanText(v["color_name"]) : null,
+        color,
+        v ? cdoColorFields(v["color"], v["color_name"]).color_nombre ?? null
+          : cdoColorFields(p["color"], p["color_name"]).color_nombre ?? null,
+      ]);
+      const price = pickPrice(p, v);
+      const stock = pickStock(p, v);
+      return {
+        key: JSON.stringify([sku.toUpperCase(), variantSku, color, ""]),
+        identity,
+        cost: price ? JSON.stringify([price.unit_cost, price.source]) : null,
+        stock: JSON.stringify(stock),
+      };
+    };
+    if (mode === "preflight" && snapshotCodec && snapshotState && pagination) {
+      try {
+        const next = await snapshotCodec.advance(snapshotState, page, list, normalizedOffers.map(describeOffer), pagination);
+        const token = next.complete && (next.conflicts > 0 || next.records === 0)
+          ? null : await snapshotCodec.seal(next);
+        return jsonResponse(200, {
+          ok: true, mode, page, complete: next.complete,
+          can_apply: next.complete && next.conflicts === 0 && next.records > 0,
+          offer_records: next.records, review_groups: next.conflicts,
+          total_products: pagination.total_count, total_pages: pagination.total_pages,
+          review_sample: next.complete ? snapshotCodec.reviewSample(next) : [],
+          checkpoint: next.complete ? null : token,
+          snapshot: next.complete ? token : null,
+          next_page: next.complete ? null : page + 1,
+        });
+      } catch {
+        return jsonResponse(409, { ok: false, stage: "snapshot",
+          error_message: "No se pudo completar la validación previa dentro de los límites." });
+      }
+    }
+    let duplicatePlan: ReturnType<typeof planProviderDuplicates>;
+    if (mode === "full" && snapshotCodec && snapshotState && pagination) {
+      try {
+        duplicatePlan = await snapshotCodec.plan(snapshotState, page, list, normalizedOffers.map(describeOffer), pagination);
+      } catch {
+        return jsonResponse(409, { ok: false, stage: "snapshot",
+          error_message: "La página cambió desde la validación previa. Repite la validación." });
+      }
+    } else {
+      duplicatePlan = planProviderDuplicates(normalizedOffers, (item) => {
+        const descriptor = describeOffer(item);
+        return descriptor.cost ? descriptor : { key: null, identity: null, cost: null };
+      });
+    }
+    const requestedOffers = normalizedOffers.slice(offerOffset, offerOffset + offerLimit);
+    const requestedDecisions = duplicatePlan.slice(offerOffset, offerOffset + offerLimit);
+    const duplicateRecordsSkipped = requestedDecisions.filter((d) => d.state === "duplicate").length;
+    const missingPriceSkipped = requestedDecisions.filter((d, i) => d.state === "skip"
+      || (d.state === "keep" && describeOffer(requestedOffers[i]).cost === null)).length;
+    const duplicateRecordsReview = requestedDecisions.filter((d) => d.state === "review").length;
+    const offerSlice = requestedOffers.filter((item, i) =>
+      requestedDecisions[i].state === "keep" && describeOffer(item).cost !== null);
+    const itemsProcessed = requestedOffers.length;
     const nextOfferOffset = offerOffset + offerLimit;
     const hasMoreOffers = nextOfferOffset < totalOffersDetected;
 
@@ -394,6 +511,10 @@ Deno.serve(async (req) => {
         page,
         limit,
         items_received: itemsReceived,
+        duplicate_scope: "page",
+        missing_price_skipped: missingPriceSkipped,
+        duplicate_records_skipped: duplicateRecordsSkipped,
+        duplicate_records_review: duplicateRecordsReview,
         total_offers_detected: totalOffersDetected,
         offer_offset_applied: offerOffset,
         offer_limit_applied: offerLimit,
@@ -456,7 +577,7 @@ Deno.serve(async (req) => {
     const batchId = batch.id as string;
 
     stage = "upsert";
-    let upserted = 0, failed = 0;
+    let upserted = 0, failed = duplicateRecordsReview;
     const failedSkus: string[] = [];
 
     // Agrupar slice por producto raíz para no re-upsertar raw N veces
@@ -604,7 +725,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", batchId);
 
-    if (finalStatus !== "error") {
+    if (finalStatus !== "error" && duplicateRecordsReview === 0) {
       await supabase
         .from("proveedores")
         .update({ last_sync_at: new Date().toISOString() })
@@ -612,7 +733,7 @@ Deno.serve(async (req) => {
     }
 
     return jsonResponse(200, {
-      ok: finalStatus !== "error",
+      ok: finalStatus !== "error" && duplicateRecordsReview === 0,
       provider: PROVIDER_CODE,
       env,
       mode,
@@ -621,6 +742,9 @@ Deno.serve(async (req) => {
       batch_id: batchId,
       status: finalStatus,
       items_received: itemsReceived,
+      duplicate_records_skipped: duplicateRecordsSkipped,
+      duplicate_records_review: duplicateRecordsReview,
+      missing_price_skipped: missingPriceSkipped,
       total_offers_detected: totalOffersDetected,
       offer_offset_applied: offerOffset,
       offer_limit_applied: offerLimit,
@@ -631,7 +755,7 @@ Deno.serve(async (req) => {
       has_more_offers: hasMoreOffers,
       next_page: hasMorePages ? page + 1 : null,
       has_more_pages: hasMorePages,
-      next_url_suggested: buildNextUrl(),
+      next_url_suggested: null, // Full requires the signed snapshot in a POST body.
       failed_sample: failedSkus,
       coverage: {
         with_price: withPrice,

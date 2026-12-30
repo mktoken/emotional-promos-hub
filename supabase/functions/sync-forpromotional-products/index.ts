@@ -6,6 +6,8 @@
 // - no expone tokens, payloads completos, costos, URLs ni proveedor en la respuesta.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { resolveForPromotionalApiCost } from "../_shared/forpromotional-api-cost.ts";
+import { reconcileForPromotionalItems } from "../_shared/forpromotional-reconciliation.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -80,37 +82,12 @@ function pickFirstImage(p: Record<string, unknown>): string | null {
 
 // Regla ForPromotional (Sprint precio base):
 // 1. Si opc_promo='S' o opc_unico='S' y precio_desc>0 y precio_desc<=precio (o precio inválido):
-//    usar precio_desc con fuente 'forpromotional.precio_unico' (si opc_unico='S')
-//    o 'forpromotional.precio_promocion'.
-// 2. Si opc_promo='S'/opc_unico='S' pero precio_desc > precio: manual_review, no persistir escala.
-// 3. Si no hay tipo promocional: usar precio (precio lista) con 'forpromotional.precio_lista'.
-// 4. Si nada válido: request_quote (null).
-// 5. desc_promo (%) es informativo. producto_nuevo por sí solo NO activa promoción.
-function pickPrice(
-  p: Record<string, unknown>,
-): { unit_cost: number; source: string; manual_review?: boolean } | null {
-  const listPrice = toNum(p["precio"]);
-  const promoPrice = toNum(p["precio_desc"]);
-  const opcPromo = String(p["opc_promo"] ?? "").trim().toUpperCase() === "S";
-  const opcUnico = String(p["opc_unico"] ?? "").trim().toUpperCase() === "S";
-  const hasPromoType = opcPromo || opcUnico;
-
-  if (hasPromoType && promoPrice !== null && promoPrice > 0) {
-    const source = opcUnico
-      ? "forpromotional.precio_unico"
-      : "forpromotional.precio_promocion";
-    if (listPrice !== null && listPrice > 0 && promoPrice > listPrice) {
-      // promoción mayor que lista → requiere revisión manual, no persistir escala
-      return { unit_cost: 0, source, manual_review: true };
-    }
-    return { unit_cost: promoPrice, source };
-  }
-
-  if (listPrice !== null && listPrice > 0) {
-    return { unit_cost: listPrice, source: "forpromotional.precio_lista" };
-  }
-
-  return null;
+// The approved source is precio_desc. The purchase financing factor is
+// applied by the pricing rules; never substitute the list price here.
+function pickPrice(p: Record<string, unknown>): { unit_cost: number; source: string; manual_review?: boolean } | null {
+  const price = resolveForPromotionalApiCost(p);
+  if (price.manual_review && price.review_reason === "missing_or_invalid_precio_desc") return null;
+  return { unit_cost: price.unit_cost, source: price.source, manual_review: price.manual_review };
 }
 
 function stockBucket(qty: number): "disponible" | "bajo" | "agotado" {
@@ -322,8 +299,59 @@ Deno.serve(async (req) => {
     const { list, topLevelKeys } = locateProductList(parsed);
     const itemsReceived = list.length;
     const sliceEnd = limit ? offset + limit : list.length;
-    const slice = list.slice(offset, sliceEnd);
-    const nextOffset = offset + slice.length;
+    // Reconcile the complete response before slicing so duplicates spanning
+    // request offsets cannot cause a second write. Keep offsets on source rows.
+    // Unpriced records do not participate in duplicate matching or writes.
+    const priceBySource = new Map<unknown, ReturnType<typeof pickPrice>>();
+    for (const item of list) {
+      if (item && typeof item === "object") priceBySource.set(item, pickPrice(item as Record<string, unknown>));
+    }
+    const pricedList = list.filter(item => {
+      const price = priceBySource.get(item);
+      return price && !price.manual_review && price.unit_cost > 0;
+    });
+    const reconciliation = reconcileForPromotionalItems(pricedList);
+    const bySource = new Map<unknown, (typeof reconciliation.variants)[number]>();
+    for (const variant of reconciliation.variants) {
+      for (const source of variant.sourceItems) bySource.set(source, variant);
+    }
+    const seen = new Set<string>();
+    const conflicting = new Set<string>();
+    for (const variant of reconciliation.variants) {
+      if (variant.apiOccurrences < 2) continue;
+      const prices = variant.sourceItems.map((record) => {
+        const price = pickPrice(record);
+        return price && !price.manual_review && price.unit_cost > 0
+          ? JSON.stringify([price.unit_cost, price.source]) : null;
+      });
+      if (variant.invalidReason || variant.conflictFields.length
+          || prices.some((price) => price === null || price !== prices[0])) {
+        conflicting.add(variant.variantKey);
+      }
+    }
+    let duplicateRecordsSkipped = 0, duplicateRecordsReview = 0;
+    const sourceDecisions = list.map((item) => {
+      const price = priceBySource.get(item);
+      if (!price) return "skip";
+      if (price.manual_review || price.unit_cost <= 0) return "review_price";
+      const variant = bySource.get(item);
+      if (!variant || variant.apiOccurrences === 1) return "keep";
+      const alreadySeen = seen.has(variant.variantKey);
+      seen.add(variant.variantKey);
+      if (conflicting.has(variant.variantKey)) return "review";
+      return alreadySeen ? "duplicate" : "keep";
+    });
+    const sourceSlice = list.slice(offset, sliceEnd);
+    const decisions = sourceDecisions.slice(offset, sliceEnd);
+    duplicateRecordsSkipped = decisions.filter((d) => d === "duplicate").length;
+    duplicateRecordsReview = decisions.filter((d) => d === "review").length;
+    const duplicateGroupsReview = new Set(sourceSlice
+      .filter((_, i) => decisions[i] === "review")
+      .map((item) => bySource.get(item)!.variantKey)).size;
+    const missingPriceSkipped = decisions.filter(d => d === "skip").length;
+    const priceRecordsReview = decisions.filter(d => d === "review_price").length;
+    const slice = sourceSlice.filter((_, i) => decisions[i] === "keep");
+    const nextOffset = offset + sourceSlice.length;
     const hasMore = nextOffset < itemsReceived;
     const nextUrlSuggested = hasMore
       ? `${url.pathname}?mode=${encodeURIComponent(url.searchParams.get("mode") ?? "dry_run")}&limit=${limit ?? slice.length}&offset=${nextOffset}&test_key=<PROVIDERS_TEST_KEY>`
@@ -353,9 +381,15 @@ Deno.serve(async (req) => {
         total_received: itemsReceived,
         offset_applied: offset,
         limit_applied: limit ?? null,
+        source_records_in_block: sourceSlice.length,
+        missing_price_skipped: missingPriceSkipped,
+        price_records_review: priceRecordsReview,
         items_processed: slice.length,
         items_upserted: 0,
-        items_failed: 0,
+        items_failed: duplicateRecordsReview + priceRecordsReview,
+        duplicate_records_skipped: duplicateRecordsSkipped,
+        duplicate_groups_review: duplicateGroupsReview,
+        duplicate_records_review: duplicateRecordsReview,
         next_offset: hasMore ? nextOffset : null,
         has_more: hasMore,
         next_url_suggested: nextUrlSuggested,
@@ -410,7 +444,7 @@ Deno.serve(async (req) => {
 
     // Upsert por ítem
     stage = "upsert";
-    let upserted = 0, failed = 0;
+    let upserted = 0, failed = duplicateRecordsReview + priceRecordsReview;
     const failedSkus: string[] = [];
 
     for (const it of slice) {
@@ -549,7 +583,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", batchId);
 
-    if (finalStatus !== "error") {
+    if (finalStatus !== "error" && duplicateRecordsReview === 0 && priceRecordsReview === 0) {
       await supabase
         .from("proveedores")
         .update({ last_sync_at: new Date().toISOString() })
@@ -557,7 +591,7 @@ Deno.serve(async (req) => {
     }
 
     return jsonResponse(200, {
-      ok: finalStatus !== "error",
+      ok: finalStatus !== "error" && duplicateRecordsReview === 0 && priceRecordsReview === 0,
       mode,
       provider: PROVIDER_CODE,
       batch_id: batchId,
@@ -565,9 +599,15 @@ Deno.serve(async (req) => {
       total_received: itemsReceived,
       offset_applied: offset,
       limit_applied: limit ?? null,
+      source_records_in_block: sourceSlice.length,
+      missing_price_skipped: missingPriceSkipped,
+      price_records_review: priceRecordsReview,
       items_processed: slice.length,
       items_upserted: upserted,
       items_failed: failed,
+      duplicate_records_skipped: duplicateRecordsSkipped,
+      duplicate_groups_review: duplicateGroupsReview,
+      duplicate_records_review: duplicateRecordsReview,
       next_offset: hasMore ? nextOffset : null,
       has_more: hasMore,
       next_url_suggested: nextUrlSuggested,

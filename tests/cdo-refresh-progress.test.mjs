@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import {
   initialCdoProgress, acceptCdoScan, nextCdoProgress, validateCdoApplyResponse,
-  createCdoProgressStore, assertCdoCursor,
+  createCdoProgressStore, assertCdoCursor, isCdoScanWaiting, restartRejectedCdoScan,
 } from "../supabase/functions/_shared/cdo-refresh-progress.ts";
 
 const initial = { page: 1, offer: 0, cycle: 0 };
@@ -72,6 +72,30 @@ test("CDO scan requires ordered signed continuations and blocks conflicts", () =
   assert.equal(nextCdoProgress(p, { page: 1, offer: 0, cycle: 1 }, true).phase, "scan");
   assert.throws(() => assertCdoCursor({ ...p, pending: true }, initial));
 });
+test("rejected read-only scans reset safely and retain bounded noncommercial evidence", () => {
+  const p = acceptCdoScan(initialCdoProgress(initial), scan(1, false));
+  const rejected = { ...scan(2, true), can_apply: false, checkpoint: null, snapshot: null,
+    next_page: null, review_groups: 1, offer_records: 3, review_sample: [
+      { first_page: 1, first_offer_offset: 0, other_page: 2, other_offer_offset: 2,
+        reason: "conflicting_record", private_cost: 123 },
+      { first_page: 1, first_offer_offset: -1, other_page: 2, other_offer_offset: 2, reason: "missing_cost" }
+    ] };
+  const r = restartRejectedCdoScan(p, rejected, 1000);
+  assert.equal(r.progress.scanPage, 1);
+  assert.equal(r.progress.checkpoint, null);
+  assert.equal(r.progress.retryAfter, 3601000);
+  assert.equal(isCdoScanWaiting(r.progress, 3600999), true);
+  assert.equal(isCdoScanWaiting(r.progress, 3601000), false);
+  assert.equal(r.evidence.review_sample.length, 1);
+  assert.ok(!JSON.stringify(r.evidence).includes("private_cost"));
+  for (const bad of [{ pending: true }, { phase: "apply" }, { cursor: { ...initial, page: 2 } }]) {
+    assert.throws(() => restartRejectedCdoScan({ ...p, ...bad }, rejected, 1000));
+  }
+  for (const bad of [{ ok: false }, { page: 1 }, { review_groups: -1 },
+    { review_groups: 0 }, { snapshot: "unexpected" }, { next_page: 3 }]) {
+    assert.throws(() => restartRejectedCdoScan(p, { ...rejected, ...bad }, 1000));
+  }
+});
 test("CDO write responses require complete consistent pagination", () => {
   validateCdoApplyResponse(applied(1, 0, 501, true), initial);
   validateCdoApplyResponse(applied(1, 500, 501, true), { ...initial, offer: 500 });
@@ -127,6 +151,10 @@ async function tick(db, options = {}) {
       assert.equal(init.method, "POST");
       assert.equal(body.checkpoint, page === 1 ? null : "signed-page-1");
       result = scan(page, page === 2);
+      if (options.rejectScanAt === page) result = { ...result, can_apply: false,
+        checkpoint: null, snapshot: null, next_page: null, offer_records: 4, review_groups: 1,
+        review_sample: [{ first_page: 1, first_offer_offset: 0, other_page: 2, other_offer_offset: 1,
+          reason: "conflicting_record", private_cost: 123 }, { reason: "invalid", secret: "sensitive" }] };
     } else if (mode === "full") {
       assert.equal(init.method, "POST"); assert.equal(body.snapshot, "signed-final");
       assert.ok(db.state.checkpoint);
@@ -164,6 +192,30 @@ test("refresh resumes scan, applies signed pages and rolls over only after savin
   const store = await createCdoProgressStore(db, "unit-test");
   assert.equal((await store.load({ page: 1, offer: 0, cycle: 1 })).progress.phase, "scan");
   assert.ok(!JSON.stringify(db.state.writes.filter(w => w.t === "stock_refresh_run_items")).includes("signed-"));
+});
+test("rejected scan waits without calling supplier, then starts again at page one", async () => {
+  const db = database();
+  await tick(db);
+  const rejected = await tick(db, { rejectScanAt: 2 });
+  assert.equal(rejected.body.ok, false);
+  assert.equal(rejected.calls.length, 1);
+  const store = await createCdoProgressStore(db, "unit-test");
+  const saved = await store.load(initial);
+  assert.equal(saved.progress.scanPage, 1);
+  assert.equal(saved.progress.checkpoint, null);
+  assert.ok(isCdoScanWaiting(saved.progress));
+  const evidence = db.state.writes.filter(w => w.t === "stock_refresh_run_items").at(-1).v;
+  assert.equal(evidence.status, "failed");
+  assert.ok(!JSON.stringify(evidence).includes("private_cost"));
+  assert.ok(!JSON.stringify(evidence).includes("sensitive"));
+  const waiting = await tick(db);
+  assert.equal(waiting.calls.length, 0);
+  assert.equal(waiting.body.ok, false);
+  await store.save(saved, { ...saved.progress, retryAfter: Date.now() - 1 });
+  const resumed = await tick(db);
+  assert.equal(resumed.calls[0].url.searchParams.get("page"), "1");
+  assert.equal(resumed.calls[0].body.checkpoint, null);
+  assert.equal((await tick(db)).body.ok, true);
 });
 test("failed full invocation leaves a blocking checkpoint and does not retry", async () => {
   const db = database();

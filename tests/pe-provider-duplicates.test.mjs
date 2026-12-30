@@ -280,6 +280,24 @@ test("CDO preflight deduplicates across source pages before writes", async () =>
   assert.equal(writesTo(a.writes, "producto_proveedor_ofertas").length
     + writesTo(b.writes, "producto_proveedor_ofertas").length, 3);
 });
+test("CDO compares equal net prices across product and variant fields", async () => {
+  const pages = paged();
+  delete pages[2].data[0].variants[0].net_price;
+  pages[2].data[0].net_price = 10;
+  const scan = await cdoScan(pages);
+  assert.equal(scan.can_apply, true);
+  const r = await cdoCall(pages, "mode=full&page=2", { snapshot: scan.snapshot });
+  assert.equal(r.body.duplicate_records_skipped, 1);
+  assert.equal(r.body.items_upserted, 1);
+});
+test("CDO does not equate list and net prices with the same amount", async () => {
+  const pages = paged();
+  delete pages[2].data[0].variants[0].net_price;
+  pages[2].data[0].list_price = 10;
+  const scan = await cdoScan(pages);
+  assert.equal(scan.can_apply, false);
+  assert.equal(scan.review_groups, 1);
+});
 test("CDO conflicting costs on different pages prevent a snapshot and all writes", async () => {
   const pages = paged(); pages[2].data[0] = cdoProduct("A", 11);
   const scan = await cdoScan(pages);

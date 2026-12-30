@@ -20,7 +20,7 @@ import {
   type Provider,
 } from "../_shared/refresh-provider-stock-runtime.ts";
 import {
-  acceptCdoScan, createCdoProgressStore, nextCdoProgress, validateCdoApplyResponse,
+  acceptCdoScan, createCdoProgressStore, isCdoScanWaiting, restartRejectedCdoScan, nextCdoProgress, validateCdoApplyResponse,
   type CdoCursor, type CdoProgress, type CdoStored,
 } from "../_shared/cdo-refresh-progress.ts";
 import { runMaterializationOnlyDryRun } from "./materialization-only.ts";
@@ -471,6 +471,11 @@ Deno.serve(async (req) => {
           batchesExecuted++;
           summary[provider].batches++;
           const scanPage = cdoProgress.scanPage;
+          if (isCdoScanWaiting(cdoProgress)) {
+            summary[provider].last_status = "preflight_wait";
+            errors.push({ provider, batch: b, message: "CDO espera un nuevo escaneo desde " + new Date(cdoProgress.retryAfter!).toISOString() });
+            break;
+          }
           try {
             const healthy = heldLockToken && (await Promise.all(heldLockScopes.map(
               scope => renewLock(supabase, scope, heldLockToken as string)))).every(Boolean);
@@ -482,18 +487,25 @@ Deno.serve(async (req) => {
             });
             if (!res.ok) throw new Error("preflight HTTP");
             const body = await res.json() as Record<string, unknown>;
-            const next = acceptCdoScan(cdoProgress, body);
+            const rejected = body.complete === true && body.can_apply === false;
+            const recovery = rejected ? restartRejectedCdoScan(cdoProgress, body) : null;
+            const next = recovery ? recovery.progress : acceptCdoScan(cdoProgress, body);
             const { error } = await supabase.from("stock_refresh_run_items").insert({
               run_id: runId, provider, batch_number: b, page_used: scanPage,
-              offset_used: null, offer_offset_used: null, status: "success", items_seen: 0, stock_updated: 0,
-              response: { mode: "preflight", page: scanPage, complete: body.complete,
+              offset_used: null, offer_offset_used: null, status: recovery ? "failed" : "success", items_seen: 0, stock_updated: 0,
+              response: recovery ? recovery.evidence : { mode: "preflight", page: scanPage, complete: body.complete,
                 can_apply: body.can_apply, review_groups: body.review_groups, total_pages: body.total_pages },
-              error: null,
+              error: recovery ? "CDO requiere revisar el resultado previo al nuevo escaneo." : null,
             });
             if (error) throw new Error("preflight evidence");
             cdoStored = await cdoStore.save(cdoStored, next);
             cdoProgress = next;
-            summary[provider].last_status = next.phase === "apply" ? "preflight_complete" : "preflight_in_progress";
+            if (recovery) {
+              summary[provider].last_status = "preflight_wait";
+              errors.push({ provider, batch: b, message: "CDO requiere revisión. Nuevo escaneo desde " + new Date(next.retryAfter!).toISOString() });
+            } else {
+              summary[provider].last_status = next.phase === "apply" ? "preflight_complete" : "preflight_in_progress";
+            }
           } catch {
             summary[provider].last_status = "failed";
             errors.push({ provider, batch: b, message: "CDO preflight falló o requiere revisión; no se aplicaron datos en este paso." });

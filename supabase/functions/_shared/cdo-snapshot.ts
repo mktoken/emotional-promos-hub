@@ -1,5 +1,12 @@
 import type { ProviderDuplicateDescriptor, ProviderDuplicateDecision } from "./provider-duplicate-plan.ts";
 
+// Compare equivalent prices while preserving the original field in the write payload.
+export function cdoComparableCost(price: { unit_cost: number; source: string } | null): string | null {
+  if (!price || !Number.isFinite(price.unit_cost) || price.unit_cost <= 0) return null;
+  const match = /^(variant|product)\.(net_price|list_price)$/.exec(price.source);
+  return match ? JSON.stringify([price.unit_cost, match[2]]) : null;
+}
+
 // A bounded, authenticated preflight. Tokens carry keyed hashes only.
 const VERSION = 2;
 const MAX_PAGES = 100;

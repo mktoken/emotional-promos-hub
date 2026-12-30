@@ -7,7 +7,7 @@
 
 import { cdoColorFields } from "../_shared/cdo-color-name.ts";
 import { planProviderDuplicates } from "../_shared/provider-duplicate-plan.ts";
-import { createCdoSnapshotCodec, readCdoSnapshotBody, readCdoProviderText, CDO_MAX_PAGE_OFFERS, readCdoPagination, type CdoSnapshot, type CdoPagination } from "../_shared/cdo-snapshot.ts";
+import { cdoComparableCost, createCdoSnapshotCodec, readCdoSnapshotBody, readCdoProviderText, CDO_MAX_PAGE_OFFERS, readCdoPagination, type CdoSnapshot, type CdoPagination } from "../_shared/cdo-snapshot.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -430,7 +430,7 @@ Deno.serve(async (req) => {
       return {
         key: JSON.stringify([sku.toUpperCase(), variantSku, color, ""]),
         identity,
-        cost: price ? JSON.stringify([price.unit_cost, price.source]) : null,
+        cost: cdoComparableCost(price),
         stock: JSON.stringify(stock),
       };
     };

@@ -2307,3 +2307,25 @@ La siguiente acción es diseñar y probar la adaptación de refresh-provider-sto
 **LÍMITES.** El proveedor no ofrece un snapshot estable. Una página puede cambiar después de que otras se hayan aplicado. No existe atomicidad global. Un estado pendiente exige revisar lo escrito y reconciliar antes de reanudar. Se requiere instalar la migración y las funciones de forma coordinada para evitar que el refresco anterior use GET contra el nuevo contrato.
 
 **CHECKPOINT.** Candidato integrado en la rama pe/duplicados-cdo-refresco-revision-20261229 para revisión. Base b0498e8b28ce43331e9642deb7d0b40236822f7b. Se repitieron 61 pruebas Node y el análisis TypeScript estricto con declaraciones simuladas. Sin merge, instalación, SQL ejecutado, sincronizaciones reales ni publicación. La instalación sigue en NO-GO hasta revisar y autorizar el esquema y el despliegue coordinado.
+
+## PE-DUPLICADOS-LOCAL-05 — corrección del preflight CDO (2026-12-29)
+
+**DESARROLLADO Y VERIFICADO EN LOCAL.** Un preflight rechazado por conflictos o sin ofertas elegibles reinicia su lectura desde la página 1 después de una espera de una hora. Se conserva evidencia limitada a posiciones y motivos, sin costos ni tokens. La recuperación solo aplica a la fase de lectura sin escritura pendiente y con cursor inicial. Los estados pendientes o de aplicación exigen reconciliación.
+
+**COSTOS COMPARABLES.** Los importes netos iguales se comparan como equivalentes aunque provengan del producto o de la variante. Los precios de lista y netos siguen siendo distintos. La escritura conserva el campo de origen. La identidad y el inventario siguen sujetos a comparación.
+
+**EVIDENCIA.** 65/65 pruebas Node con proveedor y base simulados. TypeScript estricto pasó con declaraciones simuladas de Deno y Supabase. Se cubren el reinicio tras espera, la ausencia de llamadas durante la espera, el bloqueo de estados pendientes y los precios equivalentes y contradictorios.
+
+**ALCANCE.** Corrección únicamente local. La rama de revisión permanece en 63f9f3d297e7becf931704cec3f26a6c8888df9b y main en la última comprobación b0498e8b28ce43331e9642deb7d0b40236822f7b. No se ejecutaron SQL, sincronizaciones reales, cambios remotos, despliegue ni publicación. Deno y producción siguen sin verificar.
+
+**DICTAMEN.** GO para revisión del candidato local. NO-GO para instalación. Siguiente acción propuesta, integrar las correcciones en la rama de revisión existente con autorización específica. El parche acumulado se aplica a la base main indicada, no directamente sobre la rama ya integrada.
+
+### PE — integración de la corrección CDO en rama de revisión
+
+**INTEGRADO EN RAMA DE REVISIÓN.** Se incorporan las correcciones locales del reinicio del preflight y la comparación de costos netos equivalentes. La rama conserva el historial anterior al commit 63f9f3d297e7becf931704cec3f26a6c8888df9b. Se mantiene separada la procedencia del precio y se distinguen los precios de lista.
+
+**VERIFICACIÓN LOCAL.** 65/65 pruebas Node y TypeScript estricto con declaraciones simuladas de Deno y Supabase. Se comprobó la aplicación del parche sobre la base main b0498e8b28ce43331e9642deb7d0b40236822f7b y la igualdad de los 12 archivos del candidato. Deno y producción siguen sin verificar.
+
+**ALCANCE.** Esta integración se limita a la rama de revisión. Sin merge a main, SQL ejecutado, sincronización real, despliegue ni publicación. Instalación NO-GO hasta verificar las condiciones del entorno y autorizar el procedimiento coordinado.
+
+**SIGUIENTE ACCIÓN.** Verificar el contenido de la rama integrada y revisar las condiciones de instalación antes de cualquier cambio remoto adicional.

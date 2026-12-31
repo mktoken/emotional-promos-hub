@@ -17,6 +17,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useLeads, type CrmLead } from "@/features/crm/hooks/useLeads";
 import { useCampaigns } from "@/features/crm/hooks/useCampaigns";
+import {
+  usePublicQuoteDashboard,
+  type PublicQuoteDashboardRow,
+} from "@/features/crm/hooks/useCotizaciones";
 
 function startOfToday() {
   const d = new Date();
@@ -45,6 +49,7 @@ function fmt(d: string | null) {
 export default function CrmDashboard() {
   const leads = useLeads();
   const campaigns = useCampaigns();
+  const publicQuotes = usePublicQuoteDashboard();
 
   const list = leads.data ?? [];
   const now = new Date();
@@ -135,8 +140,8 @@ export default function CrmDashboard() {
               icon={<Star className="w-4 h-4" />}
             />
             <StatCard
-              label="Pidieron cotización"
-              value={pidieronCotizacion.length}
+              label="Solicitudes del sitio"
+              value={publicQuotes.isError ? "—" : (publicQuotes.data?.count ?? "—")}
               icon={<FileText className="w-4 h-4" />}
             />
             <StatCard
@@ -178,8 +183,13 @@ export default function CrmDashboard() {
               leads={interesados}
               emptyText="Aún no hay prospectos interesados."
             />
+            <PublicQuoteQueue
+              rows={publicQuotes.data?.rows ?? []}
+              loading={publicQuotes.isLoading}
+              error={publicQuotes.isError}
+            />
             <QueueList
-              title="Pidieron cotización"
+              title="Prospectos con cotización en notas"
               icon={<FileText className="w-4 h-4 text-primary" />}
               leads={pidieronCotizacion}
               emptyText="No hay solicitudes registradas en notas."
@@ -205,20 +215,71 @@ function StatCard({
   accent,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   icon: React.ReactNode;
   accent?: boolean;
 }) {
   return (
-    <Card className={accent && value > 0 ? "border-destructive/40" : ""}>
+    <Card className={accent && typeof value === "number" && value > 0 ? "border-destructive/40" : ""}>
       <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
         <CardTitle className="text-xs font-medium text-muted-foreground">{label}</CardTitle>
-        <span className={accent && value > 0 ? "text-destructive" : "text-primary"}>
+        <span className={accent && typeof value === "number" && value > 0 ? "text-destructive" : "text-primary"}>
           {icon}
         </span>
       </CardHeader>
       <CardContent>
         <p className="text-2xl font-bold">{value}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PublicQuoteQueue({
+  rows,
+  loading,
+  error,
+}: {
+  rows: PublicQuoteDashboardRow[];
+  loading: boolean;
+  error: boolean;
+}) {
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <FileText className="w-4 h-4 text-primary" /> Solicitudes recientes del sitio
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {error ? (
+          <p className="text-xs text-destructive">No se pudieron cargar las solicitudes.</p>
+        ) : loading ? (
+          <p className="text-xs text-muted-foreground">Cargando solicitudes…</p>
+        ) : rows.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No hay solicitudes del sitio.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <Link
+                  to={`/crm/cotizaciones/${row.id}`}
+                  className="flex items-center justify-between gap-2 py-2 hover:text-primary"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium truncate">{row.nombre || "Sin nombre"}</span>
+                    <span className="block text-xs text-muted-foreground truncate">{row.empresa || "Sin empresa"}</span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!error && !loading && (
+          <Link to="/crm/cotizaciones" className="text-xs text-primary hover:underline">
+            Ver solicitudes
+          </Link>
+        )}
       </CardContent>
     </Card>
   );

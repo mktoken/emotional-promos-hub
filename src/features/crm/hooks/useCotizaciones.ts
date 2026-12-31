@@ -156,3 +156,43 @@ export function useAsesorProfile(userId: string | null | undefined) {
     },
   });
 }
+
+
+// Cuenta solicitudes públicas por registro, independientemente de las notas de prospectos.
+export type PublicQuoteDashboardRow = {
+  id: string;
+  created_at: string | null;
+  nombre: string | null;
+  empresa: string | null;
+};
+
+export async function fetchPublicQuoteDashboard() {
+  const { data, count, error } = await supabase
+    .from("cotizaciones_leads")
+    .select("id,created_at,datos_cliente", { count: "exact" })
+    .eq("public_submission", true)
+    .order("created_at", { ascending: false, nullsFirst: false })
+    .limit(8);
+
+  if (error) throw error;
+  if (count === null) throw new Error("No se pudo obtener el total de solicitudes.");
+  const rows = (data ?? []).map((row): PublicQuoteDashboardRow => {
+    const client = row.datos_cliente;
+    const fields = client && typeof client === "object" && !Array.isArray(client) ? client : {};
+    const text = (value: unknown) => typeof value === "string" ? value : null;
+    return {
+      id: row.id,
+      created_at: row.created_at,
+      nombre: text(fields.nombre),
+      empresa: text(fields.empresa),
+    };
+  });
+  return { count, rows };
+}
+
+export function usePublicQuoteDashboard() {
+  return useQuery({
+    queryKey: ["cotizaciones_leads", "dashboard-public"],
+    queryFn: fetchPublicQuoteDashboard,
+  });
+}

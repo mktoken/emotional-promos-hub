@@ -2329,3 +2329,28 @@ La siguiente acción es diseñar y probar la adaptación de refresh-provider-sto
 **ALCANCE.** Esta integración se limita a la rama de revisión. Sin merge a main, SQL ejecutado, sincronización real, despliegue ni publicación. Instalación NO-GO hasta verificar las condiciones del entorno y autorizar el procedimiento coordinado.
 
 **SIGUIENTE ACCIÓN.** Verificar el contenido de la rama integrada y revisar las condiciones de instalación antes de cualquier cambio remoto adicional.
+
+
+## PE-CRM-CONVERSION-LOCAL-01 — candidato local de conversión (2026-12-30)
+
+**DESARROLLADO Y VERIFICADO PARCIALMENTE EN LOCAL.** Base de revisión `be81668b14b49ffd326aacc0fbc3a7580402a1db`. El Dashboard CRM publicado mantiene su cierre independiente.
+
+**ALCANCE.** La función invocadora propuesta agrupa cabecera, partidas y evento. Contrasta la solicitud, cantidades, precio e identidad de variante. Conserva el índice único por solicitud. Una cotización previa sin partidas exige revisión manual; no se reparan registros históricos.
+
+**EVIDENCIA DE INTERFAZ.** 32/32 pruebas focales Vitest, TypeScript, ESLint focal y compilación Vite PASS. Las pruebas de interfaz usan RPC simulada. Vite informó un aviso de tamaño de fragmentos.
+
+**QA DE SQL AUTORIZADA Y EJECUTADA SOLO EN LOCAL.** 14/14 casos PASS en PGlite 0.6.4, motor PostgreSQL 19.0, una sesión y esquema sintético. Se verificaron creación y totales, repetición sin duplicados, rechazo de cambios de solicitud, precio, variante, producto, cantidad y posición, reversión por fallo del evento, acceso de personal, denegación anónima y no personal, RLS simulada y rechazo de una cotización previa sin partidas. También pasó una muestra de tres líneas producida por el mapeador real del CRM. Se conservó el guion reproducible `PE-CRM-conversion-formal-qa-postgres.mjs`.
+
+**QA DE CONCURRENCIA EN POSTGRESQL 17.12.** El propietario comunicó la salida del guion Docker en su Mac. El resultado informó «PASS bloqueo y confirmación», «PASS bloqueo y reversión» y «RESULTADO PASS — dos sesiones reales, PostgreSQL 170012». El guion comprueba que la segunda sesión espera, que una confirmación devuelve la misma cotización y que una reversión permite crearla. En ambos casos exige una cabecera, una partida y un evento. La salida fue aportada por el propietario. No se recibió un registro independiente del servidor.
+
+**ENTORNO Y LÍMITES.** Docker Desktop local, imagen postgres:17 y esquema y permisos sintéticos. El intento nativo en macOS falló al reservar memoria compartida. No se borraron segmentos ni se cambiaron límites. La prueba de dos sesiones no acredita las políticas ni los disparadores completos del entorno desplegado. No se ejecutó SQL remoto ni se modificó producción.
+
+**INCIDENCIA DE OPERACIÓN.** En la revisión anterior se consultaron metadatos de producción por SQL de solo lectura mediante Lovable sin autorización específica. No hubo escrituras ni mensajes al agente. No repetir sin autorización.
+
+**BASE PARA INTEGRACIÓN.** Los blobs de los tres archivos existentes coincidieron con main `be81668b14b49ffd326aacc0fbc3a7580402a1db` y los tres archivos nuevos no existían. La revisión se limita a estos archivos.
+
+**RAMA DE REVISIÓN.** Candidato incorporado en `pe/crm-conversion-formal-qa-pg17-20261230` para revisión. El flujo CI específico ejecuta pruebas focales, TypeScript, ESLint y build con permisos de lectura. La ejecución y su resultado se identifican en GitHub Actions por el SHA del commit. El SQL permanece como archivo de migración propuesto.
+
+**DICTAMEN.** GO para revisión del candidato en la rama. NO-GO para instalación o publicación. Sin merge a main, SQL remoto ni despliegue.
+
+**SIGUIENTE ACCIÓN.** Revisar el resultado de CI de la rama y registrar su evidencia antes de decidir cualquier instalación.

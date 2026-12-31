@@ -2353,6 +2353,10 @@ La siguiente acción es diseñar y probar la adaptación de refresh-provider-sto
 
 **CI DEL CANDIDATO.** GitHub Actions [ejecución 52912852078](https://github.com/mktoken/emotional-promos-hub/actions/runs/52912852078) completada con éxito para el commit `eb0df12c43b23c937bfb55c0faa012788ebce0d8`. El registro confirma 32/32 pruebas focales, TypeScript, ESLint y build. El commit que registra esta evidencia solo cambia este documento. Verificar la ejecución CI de ese commit documental en GitHub Actions. El build informó una advertencia de tamaño de fragmentos y la acción de checkout una advertencia sobre Node.js 20.
 
-**DICTAMEN.** GO para revisión del candidato en la rama. NO-GO para instalación o publicación. Sin merge a main, SQL remoto ni despliegue.
+**CI DOCUMENTAL.** [Ejecución 52913045484](https://github.com/mktoken/emotional-promos-hub/actions/runs/52913045484) PASS para `833bcffa75be22c19a639655f9c13b4907f9594c`.
 
-**SIGUIENTE ACCIÓN.** Confirmar CI del commit documental y cerrar el checkpoint de revisión antes de considerar cualquier instalación.
+**INSTALADO Y VERIFICADO POR CATÁLOGO.** El propietario ejecutó la instalación de `create_formal_quote_from_lead_v1(uuid,jsonb,jsonb)`. La consulta comunicada confirmó firma, cuerpo normalizado, retorno jsonb, plpgsql, security invoker, search_path y permisos para authenticated sin acceso anon ni public. El registro protegido del historial devolvió `20261230190000`, `create_formal_quote_from_lead_v1` y 3 sentencias. La consulta de registro no ejecutó esas sentencias.
+
+**ALCANCE.** No se invocó la función ni se creó una cotización real. La conversión con una sesión real de personal sigue pendiente de verificación funcional. No se ejecutó Publish.
+
+**INTEGRACIÓN.** El propietario autorizó abrir y fusionar el PR si el código y las pruebas coinciden con el candidato verificado. Comprobar CI del SHA que incorpore este registro documental antes de fusionar.

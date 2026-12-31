@@ -2349,8 +2349,10 @@ La siguiente acción es diseñar y probar la adaptación de refresh-provider-sto
 
 **BASE PARA INTEGRACIÓN.** Los blobs de los tres archivos existentes coincidieron con main `be81668b14b49ffd326aacc0fbc3a7580402a1db` y los tres archivos nuevos no existían. La revisión se limita a estos archivos.
 
-**RAMA DE REVISIÓN.** Candidato incorporado en `pe/crm-conversion-formal-qa-pg17-20261230` para revisión. El flujo CI específico ejecuta pruebas focales, TypeScript, ESLint y build con permisos de lectura. La ejecución y su resultado se identifican en GitHub Actions por el SHA del commit. El SQL permanece como archivo de migración propuesto.
+**RAMA DE REVISIÓN.** Candidato incorporado en `pe/crm-conversion-formal-qa-pg17-20261230`. El flujo CI específico ejecuta pruebas focales, TypeScript, ESLint y build con permisos de lectura. El SQL permanece como archivo de migración propuesto.
+
+**CI DEL CANDIDATO.** GitHub Actions [ejecución 52912852078](https://github.com/mktoken/emotional-promos-hub/actions/runs/52912852078) completada con éxito para el commit `eb0df12c43b23c937bfb55c0faa012788ebce0d8`. El registro confirma 32/32 pruebas focales, TypeScript, ESLint y build. El commit que registra esta evidencia solo cambia este documento. Verificar la ejecución CI de ese commit documental en GitHub Actions. El build informó una advertencia de tamaño de fragmentos y la acción de checkout una advertencia sobre Node.js 20.
 
 **DICTAMEN.** GO para revisión del candidato en la rama. NO-GO para instalación o publicación. Sin merge a main, SQL remoto ni despliegue.
 
-**SIGUIENTE ACCIÓN.** Revisar el resultado de CI de la rama y registrar su evidencia antes de decidir cualquier instalación.
+**SIGUIENTE ACCIÓN.** Confirmar CI del commit documental y cerrar el checkpoint de revisión antes de considerar cualquier instalación.

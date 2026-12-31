@@ -2329,3 +2329,34 @@ La siguiente acción es diseñar y probar la adaptación de refresh-provider-sto
 **ALCANCE.** Esta integración se limita a la rama de revisión. Sin merge a main, SQL ejecutado, sincronización real, despliegue ni publicación. Instalación NO-GO hasta verificar las condiciones del entorno y autorizar el procedimiento coordinado.
 
 **SIGUIENTE ACCIÓN.** Verificar el contenido de la rama integrada y revisar las condiciones de instalación antes de cualquier cambio remoto adicional.
+
+
+## PE-CRM-CONVERSION-LOCAL-01 — candidato local de conversión (2026-12-30)
+
+**DESARROLLADO Y VERIFICADO PARCIALMENTE EN LOCAL.** Base de revisión `be81668b14b49ffd326aacc0fbc3a7580402a1db`. El Dashboard CRM publicado mantiene su cierre independiente.
+
+**ALCANCE.** La función invocadora propuesta agrupa cabecera, partidas y evento. Contrasta la solicitud, cantidades, precio e identidad de variante. Conserva el índice único por solicitud. Una cotización previa sin partidas exige revisión manual; no se reparan registros históricos.
+
+**EVIDENCIA DE INTERFAZ.** 32/32 pruebas focales Vitest, TypeScript, ESLint focal y compilación Vite PASS. Las pruebas de interfaz usan RPC simulada. Vite informó un aviso de tamaño de fragmentos.
+
+**QA DE SQL AUTORIZADA Y EJECUTADA SOLO EN LOCAL.** 14/14 casos PASS en PGlite 0.6.4, motor PostgreSQL 19.0, una sesión y esquema sintético. Se verificaron creación y totales, repetición sin duplicados, rechazo de cambios de solicitud, precio, variante, producto, cantidad y posición, reversión por fallo del evento, acceso de personal, denegación anónima y no personal, RLS simulada y rechazo de una cotización previa sin partidas. También pasó una muestra de tres líneas producida por el mapeador real del CRM. Se conservó el guion reproducible `PE-CRM-conversion-formal-qa-postgres.mjs`.
+
+**QA DE CONCURRENCIA EN POSTGRESQL 17.12.** El propietario comunicó la salida del guion Docker en su Mac. El resultado informó «PASS bloqueo y confirmación», «PASS bloqueo y reversión» y «RESULTADO PASS — dos sesiones reales, PostgreSQL 170012». El guion comprueba que la segunda sesión espera, que una confirmación devuelve la misma cotización y que una reversión permite crearla. En ambos casos exige una cabecera, una partida y un evento. La salida fue aportada por el propietario. No se recibió un registro independiente del servidor.
+
+**ENTORNO Y LÍMITES.** Docker Desktop local, imagen postgres:17 y esquema y permisos sintéticos. El intento nativo en macOS falló al reservar memoria compartida. No se borraron segmentos ni se cambiaron límites. La prueba de dos sesiones no acredita las políticas ni los disparadores completos del entorno desplegado. No se ejecutó SQL remoto ni se modificó producción.
+
+**INCIDENCIA DE OPERACIÓN.** En la revisión anterior se consultaron metadatos de producción por SQL de solo lectura mediante Lovable sin autorización específica. No hubo escrituras ni mensajes al agente. No repetir sin autorización.
+
+**BASE PARA INTEGRACIÓN.** Los blobs de los tres archivos existentes coincidieron con main `be81668b14b49ffd326aacc0fbc3a7580402a1db` y los tres archivos nuevos no existían. La revisión se limita a estos archivos.
+
+**RAMA DE REVISIÓN.** Candidato incorporado en `pe/crm-conversion-formal-qa-pg17-20261230`. El flujo CI específico ejecuta pruebas focales, TypeScript, ESLint y build con permisos de lectura. El SQL permanece como archivo de migración propuesto.
+
+**CI DEL CANDIDATO.** GitHub Actions [ejecución 52912852078](https://github.com/mktoken/emotional-promos-hub/actions/runs/52912852078) completada con éxito para el commit `eb0df12c43b23c937bfb55c0faa012788ebce0d8`. El registro confirma 32/32 pruebas focales, TypeScript, ESLint y build. El commit que registra esta evidencia solo cambia este documento. Verificar la ejecución CI de ese commit documental en GitHub Actions. El build informó una advertencia de tamaño de fragmentos y la acción de checkout una advertencia sobre Node.js 20.
+
+**CI DOCUMENTAL.** [Ejecución 52913045484](https://github.com/mktoken/emotional-promos-hub/actions/runs/52913045484) PASS para `833bcffa75be22c19a639655f9c13b4907f9594c`.
+
+**INSTALADO Y VERIFICADO POR CATÁLOGO.** El propietario ejecutó la instalación de `create_formal_quote_from_lead_v1(uuid,jsonb,jsonb)`. La consulta comunicada confirmó firma, cuerpo normalizado, retorno jsonb, plpgsql, security invoker, search_path y permisos para authenticated sin acceso anon ni public. El registro protegido del historial devolvió `20261230190000`, `create_formal_quote_from_lead_v1` y 3 sentencias. La consulta de registro no ejecutó esas sentencias.
+
+**ALCANCE.** No se invocó la función ni se creó una cotización real. La conversión con una sesión real de personal sigue pendiente de verificación funcional. No se ejecutó Publish.
+
+**INTEGRACIÓN.** El propietario autorizó abrir y fusionar el PR si el código y las pruebas coinciden con el candidato verificado. Comprobar CI del SHA que incorpore este registro documental antes de fusionar.

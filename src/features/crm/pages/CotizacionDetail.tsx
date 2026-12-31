@@ -36,9 +36,9 @@ import {
   useAsesorProfile,
 } from "@/features/crm/hooks/useCotizaciones";
 import { useCompanySettings } from "@/features/crm/hooks/useCompanySettings";
-import { useFormalQuoteByLead, logFormalQuoteEvent } from "@/features/crm/hooks/useFormalQuotes";
+import { useFormalQuoteByLead } from "@/features/crm/hooks/useFormalQuotes";
 import { QuoteVariantReference } from "@/features/crm/components/QuoteVariantReference";
-import { mapLeadArticulosToItems } from "@/features/crm/lib/formal-quote-mapping";
+import { convertLeadToFormalQuote } from "@/features/crm/lib/formal-quote-conversion";
 import {
   resolveContact,
   buildEmailBody,
@@ -286,57 +286,13 @@ export default function CotizacionDetail() {
               if (!row.id || !auth.user) return;
               setCreatingFormal(true);
               try {
-                // Guard anti-duplicado: si ya existe una formal para este lead, ir a ella
-                const { data: existing, error: exErr } = await supabase
-                  .from("formal_quotes")
-                  .select("id")
-                  .eq("cotizacion_lead_id", row.id)
-                  .order("created_at", { ascending: false })
-                  .limit(1)
-                  .maybeSingle();
-                if (exErr) throw exErr;
-                if (existing?.id) {
-                  qc.invalidateQueries({ queryKey: ["formal_quotes"] });
-                  toast.info("Ya existe una cotización formal para esta solicitud");
-                  nav(`/crm/cotizaciones-formales/${existing.id}`);
-                  return;
-                }
-
-                const { data: created, error } = await supabase
-                  .from("formal_quotes")
-                  .insert({
-                    cotizacion_lead_id: row.id,
-                    cliente: {
-                      ...(row.datos_cliente as Record<string, unknown>),
-                      nombre: c.nombre,
-                      empresa: c.empresa,
-                      email: c.email,
-                      telefono: c.telefono,
-                      whatsapp: c.whatsapp,
-                    } as unknown as never,
-                    assigned_to: row.assigned_to ?? auth.user.id,
-                    created_by: auth.user.id,
-                  })
-                  .select("id")
-                  .single();
-                if (error) throw error;
-                const itemsToInsert = mapLeadArticulosToItems(row.articulos_cotizados);
-                if (itemsToInsert.length > 0) {
-                  const { error: itErr } = await supabase.from("formal_quote_items").insert(
-                    itemsToInsert.map((it) => ({
-                      ...it,
-                      formal_quote_id: created.id,
-                    })),
-                  );
-                  if (itErr) throw itErr;
-                }
-                await logFormalQuoteEvent(created.id, "CREATED", {
-                  from_lead: row.id,
-                  items: itemsToInsert.length,
-                });
-                toast.success("Cotización formal creada");
+                const result = await convertLeadToFormalQuote(row, (args) =>
+                  supabase.rpc("create_formal_quote_from_lead_v1", args),
+                );
                 qc.invalidateQueries({ queryKey: ["formal_quotes"] });
-                nav(`/crm/cotizaciones-formales/${created.id}`);
+                if (result.created) toast.success("Cotización formal creada");
+                else toast.info("Ya existe una cotización formal para esta solicitud");
+                nav(`/crm/cotizaciones-formales/${result.id}`);
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : "Error al crear");
               } finally {

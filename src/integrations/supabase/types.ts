@@ -8039,6 +8039,14 @@ export type Database = {
         Args: { p_cost: number; p_qmin: number; p_quantity: number }
         Returns: number
       }
+      create_formal_quote_from_lead_v1: {
+        Args: {
+          p_expected_snapshot: Json
+          p_items: Json
+          p_lead_id: string
+        }
+        Returns: Json
+      }
       g4_activate_candidate_v1: {
         Args: { p_candidate_id: string }
         Returns: string

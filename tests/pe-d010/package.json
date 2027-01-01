@@ -1,0 +1,13 @@
+{
+  "name": "pe-d010-local-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test.mjs && node test-profile.mjs && node test-edge.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "typescript": "5.8.3",
+    "zod": "3.23.8"
+  }
+}

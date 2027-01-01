@@ -19,6 +19,7 @@ export const RequestSchema = z
     idempotency_key: z.string().trim().min(8).max(200),
     batch_size: z.number().int().min(BATCH_SIZE_MIN).max(BATCH_SIZE_MAX).optional(),
     cursor: z.string().uuid().nullable().optional(),
+    pricing_profile: z.literal("d010_candidate").optional(),
     product_ids: z.array(z.string().uuid()).min(1).max(TARGET_PRODUCT_IDS_MAX).optional(),
   })
   .strict();

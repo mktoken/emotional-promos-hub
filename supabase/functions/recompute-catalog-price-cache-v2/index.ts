@@ -23,6 +23,7 @@ import {
   RequestSchema,
   sanitizeError,
 } from "./logic.ts";
+import { validatePricingProfile, D010_RULE_SET_ID, D010_RULE_SET_VERSION } from "./pricing-profile.ts";
 import {
   normalizeProductIds,
   resolveTargetProductIds,
@@ -130,6 +131,11 @@ Deno.serve(async (req) => {
         origin,
       );
     }
+    const profileError = validatePricingProfile(parsed.data);
+    if (profileError) {
+      return json(400, { ok: false, request_id: requestId, error: profileError }, origin);
+    }
+    const isD010 = parsed.data.pricing_profile === "d010_candidate";
     const { mode, idempotency_key } = parsed.data;
     const batchSize = parsed.data.batch_size ?? BATCH_SIZE_DEFAULT;
     let cursor: string | null = parsed.data.cursor ?? null;
@@ -167,11 +173,13 @@ Deno.serve(async (req) => {
     }
 
     // ---------------- RULE SET DRAFT (resuelto en servidor) ----------------
-    const { data: ruleSets, error: rsErr } = await admin
+    let ruleSetsQuery = admin
       .from("pricing_rule_sets")
       .select("id, version, is_active")
-      .eq("version", DRAFT_RULE_SET_VERSION)
+      .eq("version", isD010 ? D010_RULE_SET_VERSION : DRAFT_RULE_SET_VERSION)
       .eq("is_active", false);
+    if (isD010) ruleSetsQuery = ruleSetsQuery.eq("id", D010_RULE_SET_ID);
+    const { data: ruleSets, error: rsErr } = await ruleSetsQuery;
     if (rsErr) {
       return json(500, { ok: false, request_id: requestId, error: "rule_set_lookup_failed" }, origin);
     }
@@ -345,7 +353,11 @@ Deno.serve(async (req) => {
           let requestedQty = BASE_QUANTITY;
           let resolvedViaMoq = false;
 
-          if (engineRow && needsMoqRetry(engineRow)) {
+          // En D-010 la tarjeta debe reflejar el precio válido al mínimo.
+          // Un precio válido a 250 puede pertenecer a otro nivel comercial.
+          const needsCandidateMinimum = isD010 && engineRow?.status === "valid" &&
+            (engineRow.minimum_quantity ?? 0) > 0 && engineRow.minimum_quantity !== requestedQty;
+          if (engineRow && (needsMoqRetry(engineRow) || needsCandidateMinimum)) {
             const moq = engineRow.minimum_quantity as number;
             const { data: retryData, error: retryErr } = await admin.rpc("calculate_product_price_v2", {
               p_producto_b2b_id: productId,
@@ -381,7 +393,7 @@ Deno.serve(async (req) => {
               price_before_tax_mxn: mapped.price_before_tax_mxn,
               currency: "MXN",
               computed_at: new Date().toISOString(),
-              calculation_version: CALCULATION_VERSION,
+              calculation_version: isD010 ? "v2-shadow-d010" : CALCULATION_VERSION,
             });
           }
         } catch (err) {

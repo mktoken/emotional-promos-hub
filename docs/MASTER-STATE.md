@@ -2360,3 +2360,37 @@ La siguiente acción es diseñar y probar la adaptación de refresh-provider-sto
 **ALCANCE.** No se invocó la función ni se creó una cotización real. La conversión con una sesión real de personal sigue pendiente de verificación funcional. No se ejecutó Publish.
 
 **INTEGRACIÓN.** El propietario autorizó abrir y fusionar el PR si el código y las pruebas coinciden con el candidato verificado. Comprobar CI del SHA que incorpore este registro documental antes de fusionar.
+
+### PE - contraste de precio del borrador CRM BP190 2027-01-01
+
+**ALCANCE VERIFICADO.** La prueba previa en Preview autenticada creó y conservó el borrador interno COT-2027-00015. La partida registró 405 piezas a 3.71 MXN, subtotal 1502.55, IVA 240.41 y total 1742.96. No se emitió ni envió. Esta prueba no acredita la validez comercial del precio ni la versión del sitio publicado.
+
+**TRAZA DOCUMENTAL.** La referencia histórica de costos del 29 de diciembre registra 2.12 MXN sin IVA para BP190 Azul de CDO. La evidencia anterior de Cloud identifica un factor efectivo de 1.0000 para el release entonces vigente y un control a 405 piezas de 3.71 MXN. La relación 2.12 × 1.75 = 3.71 es coherente con ese control. El mínimo de 405 coincide con redondear hacia arriba 1500 / 3.71. Esta reconstrucción usa evidencia histórica y no verifica nuevamente el release ni el motor remoto.
+
+**CONVERSIÓN.** `src/features/crm/lib/formal-quote-mapping.ts` prioriza `precio_unitario_estimado` de la solicitud. La función `create_formal_quote_from_lead_v1` compara el precio y la cantidad con la solicitud bloqueada y calcula los importes iniciales. La conversión no vuelve a calcular el precio mediante Pricing V2. En la creación probada no se incluyeron cargos de impresión.
+
+**REGLA Y RIESGO.** D-010 establece que el nivel se determine por costo de compra ajustado × cantidad y que CDO use el factor 1.03. Con 2.12, el costo ajustado sería 2.1836 y 405 piezas representarían 884.358 de compra. La prueba controlada anterior del candidato devolvió mínimo 687 y 3.82 MXN a 687 piezas. El candidato instalado quedó inactivo. Su resultado no autoriza usar 3.82 para 405 piezas ni modificar el borrador. El PR #20 sigue abierto en borrador. Las pruebas previas documentan saltos descendentes de subtotal que requieren una decisión comercial antes de activar precios.
+
+**EVIDENCIA CONSULTADA.** D-010 en `docs/02_DECISION_LOG.md`, CHK-IMP-1 en `docs/10_QA_EVIDENCE.md`, `supabase/migrations/20260927110000_fix_v2_tier_selection_by_purchase_base.sql`, `supabase/migrations/20260803002000_add_public_product_price_quote.sql`, la migración de conversión `20261230190000_create_formal_quote_from_lead_v1.sql` y el registro histórico privado de costos. El resultado de Cloud procede de la evidencia ya reportada.
+
+**DICTAMEN CONDICIONADO.** El cálculo del borrador es aritméticamente consistente. Su uso comercial requiere resolver la discrepancia de política y los riesgos pendientes del candidato. Se recomienda mantener el borrador interno y decidir el tratamiento de los saltos de subtotal antes de considerar una activación. No se modificaron código, datos, SQL ni publicación.
+
+### PE - retiro autorizado de reglas de precios 2027-01-01
+
+**DECISIÓN DEL PROPIETARIO.** Retirar D-010 y D-011 de los criterios para nuevos cálculos comerciales. Se conservan las fuentes de costos, la evidencia histórica y las cotizaciones existentes. No se ha definido una política sustituta.
+
+**ALCANCE DOCUMENTAL.** D-038 registra la decisión en `docs/02_DECISION_LOG.md`. Las reglas de presentación y privacidad, y la deduplicación de datos de D-037, conservan su alcance independiente. Los resultados de simulación de D-011 quedan como referencia histórica.
+
+**ESTADO TÉCNICO.** El retiro de la configuración y del cálculo desplegados sigue pendiente. La aplicación continúa con su comportamiento existente. Este registro documental no modifica código, SQL, migraciones, Lovable ni la publicación.
+
+**SECUENCIA CONFIRMADA.** El propietario indicó terminar primero la definición de precios de venta. Se pospone la etapa de cotización, incluida la elaboración manual o automática, durante este trabajo. No se autorizó cambiar el comportamiento del sitio desplegado.
+
+**SIGUIENTE ACCIÓN.** Definir el criterio inicial para calcular el precio de venta, sin reutilizar los factores, niveles ni multiplicadores retirados. Registrar únicamente los criterios que el propietario apruebe.
+
+### PE - confirmación de base histórica de costos 2027-01-01
+
+**EVIDENCIA REVISADA.** La hoja Resumen de `PE-costos-compra-referencia-20261229.xlsx`, versión 1, registra 1,221 referencias CDO, 4,084 ForPromotional y 513 G4. El total es 5,818. Se consolidaron 167 claves repetidas de ForPromotional y se excluyeron 39 variantes G4 sin escala utilizable.
+
+**ALCANCE.** La base reúne referencias históricas de la lectura del 27 de diciembre, en MXN sin IVA. CDO usa `variant.net_price`, ForPromotional incluye el ajuste histórico de financiamiento del 3% y G4 usa la última escala por SKU y color. Hay 117 registros CDO sin color informado que conservan su identificador de variante.
+
+**CIERRE DEL CHECKPOINT DOCUMENTAL.** Cerrado para la base histórica de 5,818 referencias incluidas en la hoja indicada, tras cotejar los totales y las exclusiones. La vigencia comercial actual, las 39 variantes excluidas y la sincronización de producción no quedan certificadas por la hoja. D-038 retira las reglas anteriores de cálculo de venta para nuevos criterios; su retiro técnico sigue pendiente. La definición de precios de venta continúa antes de cotizaciones según D-039.

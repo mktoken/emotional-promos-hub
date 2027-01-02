@@ -1,5 +1,14 @@
 # PRICING Y CATÁLOGO V2
 
+## Retiro autorizado de reglas comerciales anteriores
+
+La decisión D-038 retira D-010 y D-011 como criterios de nuevos cálculos de precios. Los factores, niveles, multiplicadores y parámetros descritos en este documento se conservan como evidencia histórica y quedan pendientes de retiro técnico. No se aprobó una política sustituta.
+
+D-039 establece que primero se definirán los precios de venta. La etapa de cotización queda pospuesta.
+
+La configuración y el comportamiento desplegados no cambian con esta decisión documental. La presentación de impuestos y personalización, la privacidad y la identificación de duplicados conservan sus reglas propias. Las cotizaciones históricas se mantienen intactas.
+
+
 ## Autoridad y límites
 
 Este documento consolida el contrato y la evidencia técnica versionada de Pricing V2 y Catálogo V2. No declara que el stock, los precios, las imágenes o la impresión actuales sean confiables para operación comercial sin una validación nueva.
